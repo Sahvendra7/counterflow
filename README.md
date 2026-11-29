@@ -164,6 +164,17 @@ After the transforms were updated to `cfengine` 1.0.1, a second cycle (13:05–1
 The log is [docs/evidence/live-run-2026-11-29-v1.0.1.txt](docs/evidence/live-run-2026-11-29-v1.0.1.txt). Its
 first lines show the restart replay described in the setup doc.
 
+After the security update (`cfengine` 1.0.2, and `cfingest` 1.0.1 with a required token), a third cycle
+(14:00–14:03 IST) ran entirely on authenticated ingest:
+- wrong-way car confirmed 6 s after it was suspected;
+- first warning after 6.3 s;
+- 12 vehicles warned and G-MYS-12.5 lit;
+- glitch dismissed;
+- end-to-end p50 154–350 ms.
+
+The log is [docs/evidence/live-run-2026-11-29-v1.0.2.txt](docs/evidence/live-run-2026-11-29-v1.0.2.txt). Its
+first lines are the console's history from earlier cycles.
+
 ## Run it
 
 Requirements: Python 3.11+, the event's Kafka SASL credential, and network access to the Condense sandbox.
@@ -211,9 +222,8 @@ development only and is not how the demo runs.
   scaling out would need keying by road segment so one instance sees a whole stretch.
 - **At-most-once delivery.** `kafka-python` with auto-commit and `acks=1`. A warning can be lost on a broker
   failure; the next one follows within a second.
-- **Ingest authentication is a single shared token.** The code requires it. The `cfingest` 1.0.0 that is
-  deployed predates that change and still accepts unauthenticated POSTs until it is republished with a token;
-  see [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
+- **Ingest authentication is a single shared token** (`X-CF-Token`), with no rotation, per-device identity
+  or rate limiting. See [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
 - **One road.** One 25 km polyline with hand-placed gantries and one ramp.
 
 ## Declarations

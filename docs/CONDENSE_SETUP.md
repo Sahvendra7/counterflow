@@ -29,9 +29,9 @@ in `wheels/` because the builder cannot reach PyPI.
 
 | Pipeline block | App (version) | Published as | Settings |
 |---|---|---|---|
-| `cf-ingest` | `cfingest` 1.0.0 | Input connector | Expose HTTPs Server on, port 8080, `CF_ROLE=ingest` |
-| `cf-detector` | `cfengine` 1.0.1 | Transform | `CF_ROLE=detector` (consumer group `enma_cg_detector`) |
-| `cf-threat` | `cfengine` 1.0.1 | Transform | `CF_ROLE=threat` (consumer group `enma_cg_threat`) |
+| `cf-ingest` | `cfingest` 1.0.1 | Input connector | Expose HTTPs Server on, port 8080, `CF_ROLE=ingest` |
+| `cf-detector` | `cfengine` 1.0.2 | Transform | `CF_ROLE=detector` (consumer group `enma_cg_detector`) |
+| `cf-threat` | `cfengine` 1.0.2 | Transform | `CF_ROLE=threat` (consumer group `enma_cg_threat`) |
 
 Environment variables on every block: `KAFKA_BOOTSTRAP_SERVERS=20.219.168.118:9093`,
 `KAFKA_SECURITY_PROTOCOL=SASL_PLAINTEXT`, `KAFKA_SASL_MECHANISM=SCRAM-SHA-512`, `KAFKA_SASL_USERNAME=enma`,
@@ -39,9 +39,9 @@ and `KAFKA_SASL_PASSWORD` (type Password; the SASL credential, never the portal 
 
 cf-ingest also needs `CF_INGEST_TOKEN` (type Password). From the code after `28426f2` onward, cf-ingest refuses to
 start without it, and every POST must send the same value as `X-CF-Token`. Put the same value in local `.env`
-so the simulator and probe send it. To republish cfingest without an outage, set the token on the connector
-*before* switching it to the new version. The deployed cfingest 1.0.0 predates this and accepts unauthenticated
-POSTs.
+so the simulator and probe send it. When republishing cfingest, set the token in the same save as the version
+switch (or before it), never after: the new image will not start without it. Deployed since 29 Nov, 13:58 IST
+(cfingest 1.0.1): no token → 401, wrong token → 401, valid token → 202.
 
 The apps read and write the shared Kafka directly (the pattern other teams verified with the organisers);
 the pipeline canvas shows the three blocks and their logs and metrics.
@@ -57,9 +57,11 @@ The URL is shown on the cf-ingest connector. `scripts/probe.py` sends one marked
 
 ## Updating
 
-`cfengine` 1.0.1 (built from commit `fcdece8`) was published from the dev environment with **Publish Application
+`cfengine` 1.0.1 (from `fcdece8`), and later 1.0.2 and `cfingest` 1.0.1 (both from `541cda1`), were published from the dev environment with **Publish Application
 → Update Existing**. Each transform was then switched to 1.0.1 in place: open the block, **Edit**, pick the
-version, **Save**. The environment variables, including the password, carry over.
+version, **Save**. The environment variables, including the password, carry over. Before saving, check that the
+form shows the existing values: twice on 29 Nov it opened with every field blank (stale page), and saving would
+have cleared them. Reloading the pipeline page and opening the Environment Variables tab first fixed it.
 
 On restart a transform resumes from its group's last committed offset. On 29 Nov it replayed about a minute of
 backlog: cf-detector sent 991 replayed pings older than 30 s to `enma_cf_dlq` as `stale`, and cf-threat

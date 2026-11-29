@@ -166,7 +166,21 @@ the vendored `kafka-python` wheel. The reviewer's figure of "29 passing" was the
 The live console was checked in a browser during a real incident: card, steps, 8 targets, 14 timeline rows and
 lit gantries rendered, with no "null".
 
-## Deployment implications
+## Deployment status (updated 29 Nov, 14:05 IST)
+
+Everything above is deployed. `cfengine` 1.0.2 and `cfingest` 1.0.1 were both built from `541cda1`. cf-detector
+and cf-threat run `counterflow:1.0.2`; cf-ingest runs 1.0.1 with `CF_INGEST_TOKEN` set.
+
+Checked against the live HTTPS endpoint:
+- no token → **401**;
+- wrong token → **401**;
+- valid token → **202**.
+
+A full live cycle then ran on authenticated traffic
+([docs/evidence/live-run-2026-11-29-v1.0.2.txt](evidence/live-run-2026-11-29-v1.0.2.txt)). Live records show
+`v: 1`, `sim: true`, and incident ids of the form `INC-SIM-DL3C-0007-<first ping ts>`.
+
+## Deployment implications (as written before the redeploy)
 
 - **cfengine source changed** (`cf/threat.py`, `cf/detector.py`, `cf/kafka_io.py`). The running transforms
   (1.0.1, from `fcdece8`) do **not** contain C1 to C4. Bringing them in line needs a 1.0.2 build and the same
@@ -185,7 +199,6 @@ lit gantries rendered, with no "null".
 
 ## Remaining risks
 
-- The ingest endpoint stays open until cfingest is redeployed with a token (above).
 - The token is a single shared secret with no rotation or per-client identity, and the token is all that stops
   a client posting fake telemetry. For a demo that is proportionate; production would use per-device credentials.
 - No rate limiting on ingest; a token holder can flood `enma_cf_raw`.
