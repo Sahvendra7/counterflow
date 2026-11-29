@@ -193,6 +193,15 @@ After the security update (`cfengine` 1.0.2, and `cfingest` 1.0.1 with a require
 The log is [docs/evidence/live-run-2026-11-29-v1.0.2.txt](docs/evidence/live-run-2026-11-29-v1.0.2.txt). Its
 first lines are the console's history from earlier cycles.
 
+**Deployed version versus this commit.** The live runs above used `cfengine` 1.0.2, built from commit `541cda1`.
+Commit `e8f35ba` added further pipeline fixes, all covered by tests and the offline benchmark:
+
+- the threat path no longer reverses when a confirmed vehicle turns round;
+- stale lifecycle events can't reopen incidents after a restart;
+- malformed numbers are rejected.
+
+Those fixes are not yet republished to Condense, so the live evidence does not cover them.
+
 ## Run it
 
 Requirements: Python 3.11+, the event's Kafka SASL credential, and network access to the Condense sandbox.
