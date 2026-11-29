@@ -13,6 +13,10 @@ Built solo for Configure 2026 (Condense × Bosch Mobility Platforms & Solutions)
 > **All vehicle data in this project is simulated.** There are no real vehicles, gantries or in-cab devices.
 > The warnings are messages on Kafka topics; nothing is sent to real infrastructure.
 
+![Counterflow console during a live wrong-way incident on the Condense pipeline](docs/screenshots/console/live-condense-confirmed-1440.png)
+
+*The read-only console during a live run through Condense (29 Nov, 14:36 IST). The data is simulated.*
+
 ## Why it matters
 
 India's road-accident report for 2023 (MoRTH, *Road Accidents in India 2023*) ranks driving on the wrong side
@@ -196,8 +200,10 @@ set -a; . ./.env; set +a
 ```
 
 The console reads the output topics without a consumer group, so any number of copies can run at once.
-`scripts/dev_ui_harness.py` runs the pipeline logic in-process to work on the UI without Kafka. It is for
-development only and is not how the demo runs.
+`scripts/dev_ui_harness.py` runs the pipeline logic in-process to work on the UI without Kafka. Use
+`--state idle|suspected|confirmed|resolved|stale|disconnected|waiting` to hold one deterministic UI state. It is
+for development only and is not how the demo runs. Screenshots of every state at 375, 768 and 1440 px are in
+[docs/screenshots/console/](docs/screenshots/console/).
 
 | Variable | Used by | Meaning |
 |---|---|---|
