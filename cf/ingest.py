@@ -84,7 +84,7 @@ def serve():
                 producer_box["p"] = None
             raise
 
-    port = int(os.getenv("PORT", "8080"))
+    port = int(os.getenv("portNumber") or os.getenv("PORT") or 8080)  # Condense injects portNumber
     srv = ThreadingHTTPServer(("0.0.0.0", port), make_handler(send, os.getenv("CF_INGEST_TOKEN")))
     log.info("cf-ingest listening on :%s -> %s", port, config.TOPICS["raw"])
     srv.serve_forever()
