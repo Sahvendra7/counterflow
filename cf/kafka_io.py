@@ -19,7 +19,7 @@ def _decode(b):
 
 def make_consumer(topics, group, offset="latest"):
     return KafkaConsumer(*topics, group_id=group, auto_offset_reset=offset, enable_auto_commit=True,
-                         value_deserializer=_decode, consumer_timeout_ms=-1, **config.kafka_kwargs())
+                         value_deserializer=_decode, metadata_max_age_ms=15000, **config.kafka_kwargs())
 
 
 def make_producer():
