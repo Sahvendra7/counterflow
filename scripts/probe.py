@@ -1,7 +1,7 @@
 """M0 spine probe: send one marked ping into Condense and wait for it to come out of a Condense transform.
 
-  python scripts/probe.py                 # POST to the HTTP Input connector at $CF_HTTP_URL
-  python scripts/probe.py --kafka         # produce straight to enma_cf_raw (only to isolate HTTP-input problems)
+  python scripts/probe.py                 # POST to cf-ingest on Condense at $CF_HTTP_URL
+  python scripts/probe.py --kafka         # produce straight to enma_cf_raw (only to isolate ingest problems)
   python scripts/probe.py --listen-only   # just print what arrives on enma_cf_matched
 
 Exits 0 when the probe ping arrives on enma_cf_matched (proving a transform deployed on Condense processed it).

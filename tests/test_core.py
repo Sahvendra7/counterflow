@@ -99,6 +99,7 @@ def test_detector_out_of_order_dropped():
     ({"vehicle_id": "X", "ts": T0}, "missing:lat,lon,speed_kmph,heading_deg"),
     ({"vehicle_id": "X", "ts": T0, "lat": "12.7", "lon": 77.3, "speed_kmph": 1, "heading_deg": 1}, "bad_types"),
     ({"vehicle_id": "X", "ts": T0 - 60_000, "lat": 12.7, "lon": 77.3, "speed_kmph": 1, "heading_deg": 1}, "stale"),
+    ({"vehicle_id": "X", "ts": T0 + 60_000, "lat": 12.7, "lon": 77.3, "speed_kmph": 1, "heading_deg": 1}, "future_ts"),
 ])
 def test_detector_invalid_to_dlq(raw, reason):
     c = Clock()
@@ -112,6 +113,23 @@ def test_confirmed_cleared_after_stop_10s():
     outs = run(Detector(ROAD, c), c, pings)
     cleared = [v for t, _, v in outs if t == "suspects" and v["state"] == "CLEARED"]
     assert cleared and cleared[0]["reason"] == "stopped"
+
+
+def test_confirmed_cleared_when_direction_turns_normal():
+    # hysteresis: a confirmed car that turns around is cleared only after 5 s of legal direction
+    c = Clock()
+    back = [ping("WW", T0 + (8 + i) * 1000, 15000 - 8 * 19.4 + i * 19.4, 7.0, 1, 70) for i in range(8)]
+    outs = run(Detector(ROAD, c), c, ww_run(n=8) + back)
+    cleared = [v for t, _, v in outs if t == "suspects" and v["state"] == "CLEARED"]
+    assert cleared[0]["reason"] == "direction_normal" and cleared[0]["ts"] - back[0]["ts"] >= 4000
+
+
+def test_detector_restart_reconfirms():
+    # state is in memory: a fresh detector mid-incident re-confirms after another 5 s window
+    c = Clock()
+    pings = ww_run(n=14)
+    run(Detector(ROAD, c), c, pings[:7])
+    assert states(run(Detector(ROAD, c), c, pings[7:]))[:2] == ["SUSPECTED", "CONFIRMED"]
 
 
 # --- threat --------------------------------------------------------------------------------------
@@ -184,6 +202,40 @@ def test_routing_splits_vehicle_and_gantry_warnings():
                          "chainage_m": 15000, "dir_actual": -1})
     assert {v["target_type"] for t, _, v in outs if t == "v2x"} == {"vehicle"}
     assert {v["target_type"] for t, _, v in outs if t == "vms"} == {"gantry"}
+
+
+def test_stopped_vehicle_in_path_is_warned_but_other_wrong_way_mover_is_not():
+    e, _ = confirmed_engine()
+    stalled = dict(matched("STALL", T0, 14000, "MYS", -1, 0.0), wrong_dir=True)   # stopped, heading is noise
+    other_ww = dict(matched("WW2", T0, 13500, "MYS", -1, 60.0), wrong_dir=True)   # a second wrong-way mover
+    e.on_matched(stalled)
+    e.on_matched(other_ww)
+    outs = e.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "ts": T0, "carriageway": "MYS",
+                         "chainage_m": 15000, "dir_actual": -1})
+    w = {v["target_id"]: v for t, _, v in outs if t == "v2x"}
+    assert set(w) == {"STALL"} and w["STALL"]["tte_s"] == 50.0   # 1000 m at the wrong-way car's 72 km/h
+
+
+def test_stale_positions_are_not_targeted():
+    e, _ = confirmed_engine()
+    e.on_matched(matched("OLD", T0 - 12000, 14000, "MYS", 1))   # last seen 12 s ago in stream time
+    e.on_matched(matched("WW", T0, 15000, "MYS", -1, 72))
+    e.tick()
+    outs = e.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "ts": T0, "carriageway": "MYS",
+                         "chainage_m": 15000, "dir_actual": -1})
+    assert [v["target_id"] for t, _, v in outs if t == "v2x"] == []
+
+
+def test_threat_restart_recovers_incident_from_heartbeat():
+    c = Clock()
+    e = ThreatEngine(ROAD, c)                     # fresh engine: no SUSPECTED ever seen
+    e.on_matched(matched("WW", T0, 15000, "MYS", -1, 72))
+    e.on_matched(matched("A", T0, 14000, "MYS", 1))
+    outs = e.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "heartbeat": True, "ts": T0,
+                         "first_against_ts": T0 - 9000, "carriageway": "MYS", "chainage_m": 15000, "dir_actual": -1})
+    inc = [v for t, _, v in outs if t == "incidents"]
+    assert inc[0]["state"] == "CONFIRMED" and inc[0]["t_suspected"] == T0 - 9000
+    assert [v["target_id"] for t, _, v in outs if t == "v2x"] == ["A"]
 
 
 # --- whole scripted demo, in process -------------------------------------------------------------

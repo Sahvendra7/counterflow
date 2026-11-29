@@ -8,7 +8,7 @@ Scripted 180 s demo timeline (repeats with --loop):
 Oncoming drivers that get within 400 m of it move to the left edge and slow down (ground-truth reaction).
 
 Usage:
-  python -m sim.simulator --sink http --url "$CF_HTTP_URL"     # Condense HTTP Input connector (normal path)
+  python -m sim.simulator --sink http --url "$CF_HTTP_URL"     # cf-ingest, our HTTPS input app on Condense (normal path)
   python -m sim.simulator --sink kafka                          # straight to enma_cf_raw (fallback only)
   python -m sim.simulator --sink stdout --duration 10
 """
@@ -181,7 +181,7 @@ def main():
     a = ap.parse_args()
     if a.sink == "http":
         if not a.url:
-            sys.exit("set --url or CF_HTTP_URL to the Condense HTTP Input connector endpoint")
+            sys.exit("set --url or CF_HTTP_URL to the cf-ingest HTTPS endpoint on Condense")
         sink = HttpSink(a.url, json.loads(os.getenv("CF_HTTP_HEADERS", "{}")), not a.no_batch)
     elif a.sink == "kafka":
         sink = KafkaSink()

@@ -85,6 +85,8 @@ function render(s) {
   $("kRate").textContent = (s.stats.rates.matched ?? 0) + "/s";
   $("kLat").textContent = s.stats.p50_ms == null ? "–" : (s.stats.p50_ms / 1000).toFixed(2) + " s";
   $("kDlq").textContent = s.stats.dlq_total;
+  $("kDis").textContent = s.stats.dismissed_total ?? 0;
+  $("kOff").textContent = s.stats.offroad_now ?? 0;
 
   const inc = pickIncident(s.incidents, s.t);
   renderIncident(inc);

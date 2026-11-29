@@ -1,7 +1,7 @@
 """Counterflow console gateway: an EXTERNAL, READ-ONLY consumer of Condense output topics.
 
 It decides nothing about who is at risk. Wrong-way detection, confirmation, threat paths and warning routing
-all run in the Condense pipeline (cf-detector, cf-threat, Split). This service only reads:
+all run in the Condense pipeline (cf-ingest, cf-detector, cf-threat). This service only reads:
   enma_cf_matched (positions + flags), enma_cf_incidents, enma_cf_v2x_out, enma_cf_vms_out, enma_cf_dlq
 and pushes a 2 Hz snapshot to the browser over Server-Sent Events.
 
@@ -17,7 +17,8 @@ import threading
 import time
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from kafka import KafkaConsumer, TopicPartition
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -39,8 +40,9 @@ class State:
         self.warnings = {}                       # target_id -> (recv_ms, msg)
         self.log = collections.deque(maxlen=40)
         self.counts = collections.defaultdict(collections.deque)   # topic key -> recv times (for msg/s)
-        self.lat = collections.deque(maxlen=400)  # t_matched - t_gen (ms)
+        self.lat = collections.deque(maxlen=400)  # receive time here - t_gen (ms); see ingest()
         self.first_warn = {}                     # incident_id -> ms from first wrong-way ping to first warning
+        self.dismissed = set()                   # suspicions Condense dismissed (decoys, glitches)
         self.dlq_total = 0
         self.connected = False
         self.last_msg = 0
@@ -54,9 +56,11 @@ class State:
         if not isinstance(v, dict):
             return
         if key == "matched":
-            self.vehicles[v.get("vehicle_id")] = v
-            if isinstance(v.get("t_matched"), (int, float)) and isinstance(v.get("t_gen"), (int, float)):
-                self.lat.append(v["t_matched"] - v["t_gen"])
+            # Latency uses this machine's clock at both ends: the simulator stamps t_gen on the same host the
+            # gateway runs on, so the figure is sim -> internet -> Condense -> Kafka -> here, with no clock skew.
+            self.vehicles[v.get("vehicle_id")] = dict(v, _recv=now)
+            if isinstance(v.get("t_gen"), (int, float)):
+                self.lat.append(now - v["t_gen"])
         elif key == "incidents":
             iid = v.get("incident_id")
             prev = self.incidents.get(iid)
@@ -64,6 +68,8 @@ class State:
                 self.log.appendleft({"t": v.get("t_emit", now), "incident_id": iid, "state": v.get("state"),
                                      "vehicle": v.get("ww_vehicle_id"), "reason": v.get("resolve_reason"),
                                      "chainage_m": v.get("chainage_m")})
+            if v.get("state") == "DISMISSED":
+                self.dismissed.add(iid)
             self.incidents[iid] = v
             self.incidents.move_to_end(iid)
             while len(self.incidents) > 20:
@@ -72,14 +78,14 @@ class State:
             self.warnings[v.get("target_id")] = (now, v)
             iid = v.get("incident_id")
             if iid and iid not in self.first_warn and isinstance(v.get("t_gen_first"), (int, float)):
-                self.first_warn[iid] = v["t_emit"] - v["t_gen_first"]
+                self.first_warn[iid] = now - v["t_gen_first"]  # same-clock, as above
         elif key == "dlq":
             self.dlq_total += 1
 
     def snapshot(self):
         now = time.time() * 1000
         with self.lock:
-            for vid in [k for k, m in self.vehicles.items() if now - m.get("t_matched", 0) > 10000]:
+            for vid in [k for k, m in self.vehicles.items() if now - m["_recv"] > 10000]:
                 del self.vehicles[vid]
             for tid in [k for k, (t, _) in self.warnings.items() if now - t > 3000]:
                 del self.warnings[tid]
@@ -112,7 +118,9 @@ class State:
                              for k, w in warn_g.items()},
                 "log": list(self.log)[:14],
                 "stats": {"rates": {k: round(len(q) / 5, 1) for k, q in self.counts.items()},
-                          "dlq_total": self.dlq_total, "p50_ms": pct(0.5), "p95_ms": pct(0.95)},
+                          "dlq_total": self.dlq_total, "p50_ms": pct(0.5), "p95_ms": pct(0.95),
+                          "dismissed_total": len(self.dismissed),
+                          "offroad_now": sum(1 for v in vehicles if v[5] == "off")},
             }
 
 
@@ -125,7 +133,15 @@ def consume_forever():
     backoff = 1
     while True:
         try:
-            c = kafka_io.make_consumer(topics, os.getenv("GATEWAY_GROUP", "enma_cg_gateway"), offset="latest")
+            # No consumer group: a viewer must see every partition, and two viewers (say, a judge's copy and
+            # ours) in one group would each get half the vehicles. Read-only, from the live end.
+            c = KafkaConsumer(value_deserializer=kafka_io._decode, **config.kafka_kwargs())
+            tps = [TopicPartition(t, p) for t in topics for p in (c.partitions_for_topic(t) or ())]
+            missing = {t for t in topics} - {tp.topic for tp in tps}
+            if missing:
+                raise RuntimeError(f"topics not found: {sorted(missing)}")
+            c.assign(tps)
+            c.seek_to_end()
             S.connected, backoff = True, 1
             log.info("gateway consuming %s", topics)
             while True:
@@ -180,9 +196,9 @@ def state():
 
 
 @app.get("/events")
-async def events():
+async def events(request: Request):
     async def gen():
-        while True:
+        while not await request.is_disconnected():
             yield f"data: {json.dumps(S.snapshot(), separators=(',', ':'))}\n\n"
             await asyncio.sleep(0.5)
     return StreamingResponse(gen(), media_type="text/event-stream",

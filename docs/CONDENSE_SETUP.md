@@ -1,45 +1,57 @@
-# Condense setup runbook (M0 → full pipeline)
+# Condense setup (as deployed)
 
-Workspace **Enma** · team CFG-QBYF · repo `Sahvendra7/counterflow` (private until submission). Never paste the SASL password into Discord, screenshots, code or this file.
+This is how Counterflow runs in our Condense Core v3.0.0 workspace. It replaces an earlier plan written for
+Condense v2 (HTTP Input connector + Split utility), neither of which exists in this workspace's library.
 
-## Step 1: credentials (2 min)
-1. Kafka Portal (https://kafka-sandbox.condense.io/) → **Connection Details → SASL Credentials**. This is **not** the portal login password.
-2. Copy `counterflow/.env.example` to `counterflow/.env` and put that credential in `KAFKA_SASL_PASSWORD=`. `.env` is git-ignored.
+## Kafka topics
 
-## Step 2: topics (5 min)
-Either tell Claude ".env is ready" (it runs `scripts/create_topics.py`), or create these in the Kafka Portal with 1 partition each:
+Created once in the Kafka Portal (`kafka-sandbox.condense.io` → Hackathon cluster → Topics → Bulk create).
+Our SASL user can read and write `enma_*` topics but has no CREATE permission, so `scripts/create_topics.py`
+cannot create them. Portal defaults: 2 partitions, 30-minute retention.
 
-`enma_cf_raw` · `enma_cf_matched` · `enma_cf_suspects` · `enma_cf_dlq` · `enma_cf_warnings` · `enma_cf_incidents` · `enma_cf_v2x_out` · `enma_cf_vms_out`
+| Topic | Written by | Read by | Key | Contents |
+|---|---|---|---|---|
+| `enma_cf_raw` | cf-ingest | cf-detector | vehicle_id | simulator pings as received, plus `t_ingest` |
+| `enma_cf_matched` | cf-detector | cf-threat, console | vehicle_id | ping + chainage, lateral offset, carriageway, legal and actual direction, `on_road`, `wrong_dir`, `against_flow`, `evasive` |
+| `enma_cf_suspects` | cf-detector | cf-threat | vehicle_id | SUSPECTED / CONFIRMED (+5 s heartbeat) / CLEARED with reason |
+| `enma_cf_dlq` | cf-detector | console | vehicle_id | rejected record + reason (`not_json_object`, `missing:…`, `bad_types`, `stale`, `future_ts`, `out_of_order`) |
+| `enma_cf_incidents` | cf-threat | console | incident_id | incident lifecycle: SUSPECTED → DISMISSED, or CONFIRMED → RESOLVED, with path, targets, min TTE |
+| `enma_cf_v2x_out` | cf-threat | console | target vehicle_id | in-cab warning per vehicle in the threat path: gap, TTE, severity, message |
+| `enma_cf_vms_out` | cf-threat | console | gantry id | gantry sign message for gantries within 5 km ahead |
 
-## Step 3: HTTP Input connector, connector #1 (10 min)
-Pipeline canvas → add Input → **HTTP** (Webhook mode).
-- Name: `cf-http-in`
-- Payload format: JSON
-- Output Kafka topic: `enma_cf_raw`
-- Auth: API Key if offered (keep the key out of git). Otherwise None.
-- Deploy. Copy the **webhook URL** into `.env` as `CF_HTTP_URL=`. If an API-key header is needed: `CF_HTTP_HEADERS={"x-api-key":"..."}` (exact header name as shown).
+7 of the 10 allowed topics. Every record carries `"v": 1`; simulated records carry `"sim": true`.
 
-## Step 4: custom transform `cfdetector`, connector #2 (15 min)
-Applications → New Application:
-- Name: `cfdetector` (lowercase letters only, the safest reading of the naming rules)
-- Git: GitHub → `Sahvendra7/counterflow` → branch `main`. Clone path, if asked: `/home/condense/workspace`.
-- ENVs:
-  `CF_ROLE=detector` · `KAFKA_BOOTSTRAP_SERVERS=20.219.168.118:9093` · `KAFKA_SECURITY_PROTOCOL=SASL_PLAINTEXT` · `KAFKA_SASL_MECHANISM=SCRAM-SHA-512` · `KAFKA_SASL_USERNAME=enma` · `KAFKA_SASL_PASSWORD=<SASL credential, Password/secret type>` · `CF_GROUP=enma_cg_detector`
-  If the form insists on Input/Output Topic fields, use `enma_cf_raw` → `enma_cf_matched`.
-- Build: Docker image name `counterflow` (name only, no registry URL), tag `v0.1.0`. Watch the logs; pip uses the Tsinghua mirror.
-- **Publish** as Transform `v1` straight away (drafts die after 3 h idle).
-- Pipeline → Add Transform → Custom → `cfdetector v1` → input `enma_cf_raw`, outputs `enma_cf_matched` (+ suspects, dlq) → Deploy.
+## Applications (3 of the 10 allowed connectors)
 
-## Step 5: prove it (Claude runs this)
-`python scripts/probe.py` posts one ping to `cf-http-in` and waits for it on `enma_cf_matched`. Success means the external simulator → Condense HTTP Input → Condense transform → output topic → local read-only consumer path works.
+Both apps are built by Condense from this public repository (cloned into `/home/condense/workspace` in the
+code-server dev environment). Condense builds the root `Dockerfile`; the `kafka-python` wheel is vendored
+in `wheels/` because the builder cannot reach PyPI.
 
-## Step 6: rest of the pipeline (after M0 passes)
-- **`cfthreat`**, connector #3: same repo and image tag, but `CF_ROLE=threat`, `CF_GROUP=enma_cg_threat`. Inputs `enma_cf_matched` + `enma_cf_suspects`; outputs `enma_cf_warnings` + `enma_cf_incidents`.
-- **Split utility `cf-route-split`**, connector #4 if it counts: source `enma_cf_warnings`, strategy First Match. Profile `vehicle`: `target_type` Equals `vehicle` → `enma_cf_v2x_out`. Profile `gantry`: `target_type` Equals `gantry` → `enma_cf_vms_out`.
-  - If Split isn't available, set `CF_ROUTE_DIRECT=1` on `cfthreat` instead and say so in the README.
+| Pipeline block | App (version) | Published as | Settings |
+|---|---|---|---|
+| `cf-ingest` | `cfingest` 1.0.0 | Input connector | Expose HTTPs Server on, port 8080, `CF_ROLE=ingest` |
+| `cf-detector` | `cfengine` 1.0.0 | Transform | `CF_ROLE=detector` (consumer group `enma_cg_detector`) |
+| `cf-threat` | `cfengine` 1.0.0 | Transform | `CF_ROLE=threat` (consumer group `enma_cg_threat`) |
 
-## Write down while you're in there (needed for the README / budget)
-- [ ] Connector count shown after each deploy
-- [ ] Does Split count as a connector?
-- [ ] Is there a message-level "Alerts" utility (duration + group by)? (Optional extra, not needed)
-- [ ] Exact HTTP Input URL format (no keys)
+Environment variables on every block: `KAFKA_BOOTSTRAP_SERVERS=20.219.168.118:9093`,
+`KAFKA_SECURITY_PROTOCOL=SASL_PLAINTEXT`, `KAFKA_SASL_MECHANISM=SCRAM-SHA-512`, `KAFKA_SASL_USERNAME=enma`,
+and `KAFKA_SASL_PASSWORD` (type Password; the SASL credential, never the portal login). Optional:
+`CF_INGEST_TOKEN` on cf-ingest to require an `X-CF-Token` header.
+
+The apps read and write the shared Kafka directly (the pattern other teams verified with the organisers);
+the pipeline canvas shows the three blocks and their logs and metrics.
+
+## Feeding it
+
+```bash
+python -m sim.simulator --sink http --url "https://app.condense.io/<cf-ingest id>/ingest"
+```
+
+The URL is shown on the cf-ingest connector. `scripts/probe.py` sends one marked ping and waits for it on
+`enma_cf_matched`, which proves the ingest → Kafka → transform path in one command.
+
+## Known gap
+
+The deployed `cfengine` 1.0.0 predates two commits in this repo: consumers refreshing topic metadata every 15 s,
+and cf-threat warning stopped vehicles in the threat path. Republish `cfengine` (and redeploy both transforms)
+so the running pipeline matches the submitted commit.

@@ -116,8 +116,8 @@ class ThreatEngine:
         for v in self.latest.values():
             if v["vehicle_id"] == w["vehicle_id"] or not v.get("on_road") or v.get("carriageway") != cw:
                 continue
-            if v.get("dir_actual") != v.get("dir_legal"):
-                continue
+            if v.get("wrong_dir") and v["speed_kmph"] >= 5:  # another wrong-way mover, not a victim
+                continue                                     # (stopped cars stay in: their heading is noise)
             gap = (v["chainage_m"] - ch) * d
             if not 0 < gap <= PATH_M:
                 continue
