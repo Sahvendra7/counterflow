@@ -1,0 +1,4 @@
+-r requirements.txt
+-r gateway/requirements.txt
+httpx>=0.27
+pytest>=8

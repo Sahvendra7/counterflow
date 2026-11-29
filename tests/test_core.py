@@ -1,0 +1,214 @@
+import pytest
+
+from cf.detector import Detector
+from cf.geo import Road
+from cf.threat import ThreatEngine, severity
+from sim.simulator import Scenario, WW_AT
+
+ROAD = Road.load()
+T0 = 1_800_000_000_000
+
+
+class Clock:
+    def __init__(self):
+        self.t = T0
+
+    def __call__(self):
+        return self.t
+
+
+def ping(vid, ts, ch, lat_m, dir_travel, speed=80.0, heading_off=0.0):
+    lat, lon = ROAD.point_at(ch, lat_m)
+    hdg = (ROAD.bearing_at(ch) + (0 if dir_travel > 0 else 180) + heading_off) % 360
+    return {"vehicle_id": vid, "ts": ts, "lat": lat, "lon": lon, "speed_kmph": speed, "heading_deg": hdg,
+            "sim": True, "t_gen": ts}
+
+
+def run(det, clock, pings):
+    outs = []
+    for p in pings:
+        clock.t = p["ts"]
+        outs += det.process(p)
+    return outs
+
+
+def states(outs):
+    return [v["state"] for t, _, v in outs if t == "suspects" and not v.get("heartbeat")]
+
+
+# --- geometry ------------------------------------------------------------------------------------
+@pytest.mark.parametrize("ch,lat_m", [(0, 7), (6000, -7), (12500, 15), (24990, -3)])
+def test_project_roundtrip(ch, lat_m):
+    p = ROAD.project(*ROAD.point_at(ch, lat_m))
+    assert abs(p.chainage_m - ch) < 1 and abs(p.lateral_m - lat_m) < 0.5 and p.on_segment
+
+
+def test_far_point_large_lateral():
+    assert abs(ROAD.project(*ROAD.point_at(10000, 40)).lateral_m) > 25
+
+
+# --- detector ------------------------------------------------------------------------------------
+def ww_run(vid="WW", start=0, n=8, ch0=15000):
+    # on the MYS carriageway (lateral +7) but travelling -1 (towards Bengaluru) at 70 km/h
+    return [ping(vid, T0 + (start + i) * 1000, ch0 - i * 19.4, 7.0, -1, 70) for i in range(n)]
+
+
+def test_normal_vehicle_never_suspected():
+    c = Clock()
+    outs = run(Detector(ROAD, c), c, [ping("N", T0 + i * 1000, 5000 + i * 25, 7.0, 1) for i in range(20)])
+    assert states(outs) == [] and all(v["against_flow"] is False for t, _, v in outs if t == "matched")
+
+
+def test_wrong_way_confirmed_after_5s():
+    c = Clock()
+    outs = run(Detector(ROAD, c), c, ww_run())
+    sus = [v for t, _, v in outs if t == "suspects"]
+    assert [s["state"] for s in sus][:2] == ["SUSPECTED", "CONFIRMED"]
+    assert sus[1]["ts"] - sus[0]["ts"] == 5000 and sus[1]["carriageway"] == "MYS"
+
+
+def test_glitch_two_samples_cleared_not_confirmed():
+    c = Clock()
+    pings = [ping("G", T0 + i * 1000, 5000 + i * 25, 7.0, 1, heading_off=180 if i in (3, 4) else 0) for i in range(12)]
+    assert states(run(Detector(ROAD, c), c, pings)) == ["SUSPECTED", "CLEARED"]
+
+
+def test_service_road_ignored():
+    c = Clock()
+    outs = run(Detector(ROAD, c), c, [ping("S", T0 + i * 1000, 9000 - i * 11, 32.0, -1, 40) for i in range(12)])
+    assert states(outs) == [] and all(v["on_road"] is False for t, _, v in outs if t == "matched")
+
+
+def test_detector_tolerates_one_noisy_sample():
+    c = Clock()
+    pings = ww_run(n=8)
+    pings[3] = dict(pings[3], heading_deg=(pings[3]["heading_deg"] + 180) % 360)
+    assert states(run(Detector(ROAD, c), c, pings))[:2] == ["SUSPECTED", "CONFIRMED"]
+
+
+def test_detector_out_of_order_dropped():
+    c = Clock()
+    pings = ww_run(n=3)
+    pings.insert(2, dict(pings[0]))  # duplicate/older ping
+    outs = run(Detector(ROAD, c), c, pings)
+    assert [v["reason"] for t, _, v in outs if t == "dlq"] == ["out_of_order"]
+
+
+@pytest.mark.parametrize("raw,reason", [
+    ({"__invalid__": "garbage"}, "not_json_object"),
+    ({"vehicle_id": "X", "ts": T0}, "missing:lat,lon,speed_kmph,heading_deg"),
+    ({"vehicle_id": "X", "ts": T0, "lat": "12.7", "lon": 77.3, "speed_kmph": 1, "heading_deg": 1}, "bad_types"),
+    ({"vehicle_id": "X", "ts": T0 - 60_000, "lat": 12.7, "lon": 77.3, "speed_kmph": 1, "heading_deg": 1}, "stale"),
+])
+def test_detector_invalid_to_dlq(raw, reason):
+    c = Clock()
+    outs = Detector(ROAD, c).process(raw)
+    assert outs[0][0] == "dlq" and outs[0][2]["reason"] == reason
+
+
+def test_confirmed_cleared_after_stop_10s():
+    c = Clock()
+    pings = ww_run(n=8) + [ping("WW", T0 + (8 + i) * 1000, 15000 - 8 * 19.4, 7.0, -1, 0.0) for i in range(12)]
+    outs = run(Detector(ROAD, c), c, pings)
+    cleared = [v for t, _, v in outs if t == "suspects" and v["state"] == "CLEARED"]
+    assert cleared and cleared[0]["reason"] == "stopped"
+
+
+# --- threat --------------------------------------------------------------------------------------
+def matched(vid, ts, ch, cw, dir_actual, speed=80.0):
+    legal = 1 if cw == "MYS" else -1
+    return {"vehicle_id": vid, "ts": ts, "chainage_m": ch, "carriageway": cw, "dir_legal": legal,
+            "dir_actual": dir_actual, "on_road": True, "speed_kmph": speed, "t_gen": ts}
+
+
+def confirmed_engine():
+    c = Clock()
+    e = ThreatEngine(ROAD, c, route_direct=False)
+    e.on_matched(matched("WW", T0, 15000, "MYS", -1, 72))
+    e.on_suspect({"vehicle_id": "WW", "state": "SUSPECTED", "ts": T0 - 5000, "first_against_ts": T0 - 5000,
+                  "carriageway": "MYS", "chainage_m": 15000, "dir_actual": -1})
+    return e, c
+
+
+def test_targets_only_ahead_same_carriageway():
+    e, _ = confirmed_engine()
+    e.on_matched(matched("A", T0, 14000, "MYS", 1))     # ahead of WW, oncoming -> target
+    e.on_matched(matched("B", T0, 16000, "MYS", 1))     # behind WW -> not a target
+    e.on_matched(matched("C", T0, 14000, "BLR", -1))    # other carriageway -> not a target
+    e.on_matched(matched("D", T0, 11000, "MYS", 1))     # 4 km ahead -> out of range
+    outs = e.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "ts": T0, "carriageway": "MYS",
+                         "chainage_m": 15000, "dir_actual": -1})
+    targets = [v["target_id"] for t, _, v in outs if t == "warnings" and v["target_type"] == "vehicle"]
+    assert targets == ["A"]
+
+
+def test_tte_and_severity_bands():
+    assert (severity(5), severity(30), severity(90), severity(None)) == ("CRITICAL", "WARNING", "ADVISORY", "ADVISORY")
+    e, _ = confirmed_engine()
+    e.on_matched(matched("A", T0, 14400, "MYS", 1, 72))   # gap 600 m, closing 144 km/h = 40 m/s -> 15 s
+    outs = e.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "ts": T0, "carriageway": "MYS",
+                         "chainage_m": 15000, "dir_actual": -1})
+    w = [v for t, _, v in outs if t == "warnings" and v["target_id"] == "A"][0]
+    assert w["tte_s"] == 15.0 and w["severity"] == "CRITICAL" and w["gap_m"] == 600
+
+
+def test_gantries_ahead_within_5km():
+    e, _ = confirmed_engine()
+    outs = e.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "ts": T0, "carriageway": "MYS",
+                         "chainage_m": 15000, "dir_actual": -1})
+    gantries = sorted(v["target_id"] for t, _, v in outs if t == "warnings" and v["target_type"] == "gantry")
+    assert gantries == ["G-MYS-12.5"]
+
+
+def test_suspect_then_cleared_is_dismissed():
+    e, _ = confirmed_engine()
+    outs = e.on_suspect({"vehicle_id": "WW", "state": "CLEARED", "ts": T0 + 2000, "reason": "not_sustained"})
+    assert outs[-1][2]["state"] == "DISMISSED" and not e.open
+
+
+def test_threat_incident_auto_resolves_without_updates():
+    e, _ = confirmed_engine()
+    e.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "ts": T0, "carriageway": "MYS",
+                  "chainage_m": 15000, "dir_actual": -1})
+    e.on_matched(matched("OTHER", T0 + 16000, 2000, "BLR", -1))   # stream time moves on, WW silent
+    outs = e.tick()
+    assert outs[-1][2]["state"] == "RESOLVED" and outs[-1][2]["resolve_reason"] == "no_data"
+
+
+def test_route_direct_fallback_copies_to_v2x_and_vms():
+    c = Clock()
+    e = ThreatEngine(ROAD, c, route_direct=True)
+    e.on_matched(matched("WW", T0, 15000, "MYS", -1, 72))
+    e.on_matched(matched("A", T0, 14000, "MYS", 1))
+    outs = e.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "ts": T0, "carriageway": "MYS",
+                         "chainage_m": 15000, "dir_actual": -1})
+    assert {t for t, _, _ in outs} >= {"warnings", "v2x", "vms", "incidents"}
+
+
+# --- whole scripted demo, in process -------------------------------------------------------------
+def test_demo_scenario_end_to_end():
+    c = Clock()
+    det, eng, sc = Detector(ROAD, c), ThreatEngine(ROAD, c, route_direct=False), Scenario(ROAD, n=120, seed=7)
+    incidents, warned = {}, set()
+    for t in range(0, 135):
+        c.t = T0 + t * 1000
+        for raw in sc.step(t, c.t):
+            for topic, _, v in det.process(raw):
+                res = eng.on_matched(v) if topic == "matched" else eng.on_suspect(v) if topic == "suspects" else []
+                for tt, _, vv in res:
+                    if tt == "incidents":
+                        incidents.setdefault(vv["ww_vehicle_id"], []).append(vv)
+        for tt, _, vv in eng.tick():
+            if tt == "incidents":
+                incidents.setdefault(vv["ww_vehicle_id"], []).append(vv)
+            elif tt == "warnings" and vv["target_type"] == "vehicle":
+                warned.add(vv["target_id"])
+    ww = incidents["SIM-DL3C-0007"]
+    confirmed = next(i for i in ww if i["state"] == "CONFIRMED")
+    assert 4000 <= confirmed["t_confirmed"] - (T0 + WW_AT * 1000) <= 7000
+    assert ww[-1]["state"] == "RESOLVED"
+    confirmed_others = [k for k, v in incidents.items() if k != "SIM-DL3C-0007" and any(i["state"] == "CONFIRMED" for i in v)]
+    assert confirmed_others == []                               # decoys never confirmed
+    assert incidents[sc.glitch_vid][-1]["state"] == "DISMISSED"  # glitch suspected then dismissed
+    assert "SIM-KA51-SR01" not in incidents                     # service road ignored entirely
+    assert len(warned) >= 5
