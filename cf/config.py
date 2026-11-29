@@ -3,7 +3,7 @@ import os
 
 PREFIX = os.getenv("CF_TOPIC_PREFIX", "enma_cf_")
 TOPICS = {k: os.getenv(f"CF_TOPIC_{k.upper()}", PREFIX + k) for k in
-          ("raw", "matched", "suspects", "dlq", "warnings", "incidents")}
+          ("raw", "matched", "suspects", "dlq", "incidents")}
 TOPICS["v2x"] = os.getenv("CF_TOPIC_V2X", PREFIX + "v2x_out")
 TOPICS["vms"] = os.getenv("CF_TOPIC_VMS", PREFIX + "vms_out")
 TOPIC_KEYS = {v: k for k, v in TOPICS.items()}

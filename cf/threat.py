@@ -5,7 +5,7 @@ wrong-way vehicle W it finds the vehicles and gantries ahead of W on W's carriag
 towards), computes time-to-encounter, and emits targeted warnings plus an incident update.
 Stream time (max event ts seen) drives staleness, so results do not depend on container clocks.
 """
-import os
+
 import time
 
 PATH_M, GANTRY_M = 3000.0, 5000.0
@@ -20,10 +20,9 @@ def severity(tte_s):
 
 
 class ThreatEngine:
-    def __init__(self, road, clock=None, route_direct=None):
+    def __init__(self, road, clock=None):
         self.road = road
         self.clock = clock or (lambda: time.time() * 1000)
-        self.route_direct = os.getenv("CF_ROUTE_DIRECT") == "1" if route_direct is None else route_direct
         self.latest = {}       # vehicle_id -> matched record
         self.open = {}         # ww vehicle_id -> incident dict
         self.seq = 0
@@ -99,11 +98,10 @@ class ThreatEngine:
         body["t_emit"] = int(self.clock())
         return ("incidents", inc["incident_id"], body)
 
-    def _out(self, topic, key, value):
-        outs = [(topic, key, value)]
-        if self.route_direct and topic == "warnings":  # fallback when the Split utility is not deployed
-            outs.append(("v2x" if value["target_type"] == "vehicle" else "vms", key, value))
-        return outs
+    def _out(self, _topic, key, value):
+        # routing stage: in-cab warnings -> v2x topic, gantry sign messages -> vms topic
+        # (Condense v3 offers no Split utility, so routing happens here, inside the pipeline)
+        return [("v2x" if value["target_type"] == "vehicle" else "vms", key, value)]
 
     def _warn(self, inc):
         w = self.latest.get(inc["ww_vehicle_id"])

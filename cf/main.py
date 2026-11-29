@@ -14,7 +14,10 @@ def main():
     role = os.getenv("CF_ROLE", "detector")
     road = Road.load(os.getenv("CF_ROAD_PATH"))
     T = config.TOPICS
-    if role == "passthrough":  # M0 spine check: proves a transform runs inside Condense
+    if role == "ingest":
+        from .ingest import serve
+        serve()
+    elif role == "passthrough":  # M0 spine check: proves a transform runs inside Condense
         def on_msg(_topic, v):
             if isinstance(v, dict):
                 v = dict(v, t_matched=int(time.time() * 1000), via="condense-passthrough")

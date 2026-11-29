@@ -123,7 +123,7 @@ def matched(vid, ts, ch, cw, dir_actual, speed=80.0):
 
 def confirmed_engine():
     c = Clock()
-    e = ThreatEngine(ROAD, c, route_direct=False)
+    e = ThreatEngine(ROAD, c)
     e.on_matched(matched("WW", T0, 15000, "MYS", -1, 72))
     e.on_suspect({"vehicle_id": "WW", "state": "SUSPECTED", "ts": T0 - 5000, "first_against_ts": T0 - 5000,
                   "carriageway": "MYS", "chainage_m": 15000, "dir_actual": -1})
@@ -138,7 +138,7 @@ def test_targets_only_ahead_same_carriageway():
     e.on_matched(matched("D", T0, 11000, "MYS", 1))     # 4 km ahead -> out of range
     outs = e.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "ts": T0, "carriageway": "MYS",
                          "chainage_m": 15000, "dir_actual": -1})
-    targets = [v["target_id"] for t, _, v in outs if t == "warnings" and v["target_type"] == "vehicle"]
+    targets = [v["target_id"] for t, _, v in outs if t == "v2x"]
     assert targets == ["A"]
 
 
@@ -148,7 +148,7 @@ def test_tte_and_severity_bands():
     e.on_matched(matched("A", T0, 14400, "MYS", 1, 72))   # gap 600 m, closing 144 km/h = 40 m/s -> 15 s
     outs = e.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "ts": T0, "carriageway": "MYS",
                          "chainage_m": 15000, "dir_actual": -1})
-    w = [v for t, _, v in outs if t == "warnings" and v["target_id"] == "A"][0]
+    w = [v for t, _, v in outs if t == "v2x" and v["target_id"] == "A"][0]
     assert w["tte_s"] == 15.0 and w["severity"] == "CRITICAL" and w["gap_m"] == 600
 
 
@@ -156,7 +156,7 @@ def test_gantries_ahead_within_5km():
     e, _ = confirmed_engine()
     outs = e.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "ts": T0, "carriageway": "MYS",
                          "chainage_m": 15000, "dir_actual": -1})
-    gantries = sorted(v["target_id"] for t, _, v in outs if t == "warnings" and v["target_type"] == "gantry")
+    gantries = sorted(v["target_id"] for t, _, v in outs if t == "vms")
     assert gantries == ["G-MYS-12.5"]
 
 
@@ -175,20 +175,21 @@ def test_threat_incident_auto_resolves_without_updates():
     assert outs[-1][2]["state"] == "RESOLVED" and outs[-1][2]["resolve_reason"] == "no_data"
 
 
-def test_route_direct_fallback_copies_to_v2x_and_vms():
+def test_routing_splits_vehicle_and_gantry_warnings():
     c = Clock()
-    e = ThreatEngine(ROAD, c, route_direct=True)
+    e = ThreatEngine(ROAD, c)
     e.on_matched(matched("WW", T0, 15000, "MYS", -1, 72))
     e.on_matched(matched("A", T0, 14000, "MYS", 1))
     outs = e.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "ts": T0, "carriageway": "MYS",
                          "chainage_m": 15000, "dir_actual": -1})
-    assert {t for t, _, _ in outs} >= {"warnings", "v2x", "vms", "incidents"}
+    assert {v["target_type"] for t, _, v in outs if t == "v2x"} == {"vehicle"}
+    assert {v["target_type"] for t, _, v in outs if t == "vms"} == {"gantry"}
 
 
 # --- whole scripted demo, in process -------------------------------------------------------------
 def test_demo_scenario_end_to_end():
     c = Clock()
-    det, eng, sc = Detector(ROAD, c), ThreatEngine(ROAD, c, route_direct=False), Scenario(ROAD, n=120, seed=7)
+    det, eng, sc = Detector(ROAD, c), ThreatEngine(ROAD, c), Scenario(ROAD, n=120, seed=7)
     incidents, warned = {}, set()
     for t in range(0, 135):
         c.t = T0 + t * 1000
@@ -201,7 +202,7 @@ def test_demo_scenario_end_to_end():
         for tt, _, vv in eng.tick():
             if tt == "incidents":
                 incidents.setdefault(vv["ww_vehicle_id"], []).append(vv)
-            elif tt == "warnings" and vv["target_type"] == "vehicle":
+            elif tt == "v2x":
                 warned.add(vv["target_id"])
     ww = incidents["SIM-DL3C-0007"]
     confirmed = next(i for i in ww if i["state"] == "CONFIRMED")

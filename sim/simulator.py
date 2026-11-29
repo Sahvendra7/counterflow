@@ -176,13 +176,13 @@ def main():
     ap.add_argument("--duration", type=int, default=0, help="seconds; 0 = forever (loops the 180 s timeline)")
     ap.add_argument("--start", type=int, default=0, help="start offset into the timeline (e.g. 40 to skip ahead)")
     ap.add_argument("--calm", action="store_true", help="no wrong-way vehicle")
-    ap.add_argument("--batch", action="store_true", help="POST one JSON array per second instead of one object per ping")
+    ap.add_argument("--no-batch", action="store_true", help="POST one object per ping instead of one JSON array per second")
     ap.add_argument("--seed", type=int, default=7)
     a = ap.parse_args()
     if a.sink == "http":
         if not a.url:
             sys.exit("set --url or CF_HTTP_URL to the Condense HTTP Input connector endpoint")
-        sink = HttpSink(a.url, json.loads(os.getenv("CF_HTTP_HEADERS", "{}")), a.batch)
+        sink = HttpSink(a.url, json.loads(os.getenv("CF_HTTP_HEADERS", "{}")), not a.no_batch)
     elif a.sink == "kafka":
         sink = KafkaSink()
     else:
