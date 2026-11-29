@@ -30,8 +30,8 @@ in `wheels/` because the builder cannot reach PyPI.
 | Pipeline block | App (version) | Published as | Settings |
 |---|---|---|---|
 | `cf-ingest` | `cfingest` 1.0.0 | Input connector | Expose HTTPs Server on, port 8080, `CF_ROLE=ingest` |
-| `cf-detector` | `cfengine` 1.0.0 | Transform | `CF_ROLE=detector` (consumer group `enma_cg_detector`) |
-| `cf-threat` | `cfengine` 1.0.0 | Transform | `CF_ROLE=threat` (consumer group `enma_cg_threat`) |
+| `cf-detector` | `cfengine` 1.0.1 | Transform | `CF_ROLE=detector` (consumer group `enma_cg_detector`) |
+| `cf-threat` | `cfengine` 1.0.1 | Transform | `CF_ROLE=threat` (consumer group `enma_cg_threat`) |
 
 Environment variables on every block: `KAFKA_BOOTSTRAP_SERVERS=20.219.168.118:9093`,
 `KAFKA_SECURITY_PROTOCOL=SASL_PLAINTEXT`, `KAFKA_SASL_MECHANISM=SCRAM-SHA-512`, `KAFKA_SASL_USERNAME=enma`,
@@ -50,8 +50,12 @@ python -m sim.simulator --sink http --url "https://app.condense.io/<cf-ingest id
 The URL is shown on the cf-ingest connector. `scripts/probe.py` sends one marked ping and waits for it on
 `enma_cf_matched`, which proves the ingest → Kafka → transform path in one command.
 
-## Known gap
+## Updating
 
-The deployed `cfengine` 1.0.0 predates two commits in this repo: consumers refreshing topic metadata every 15 s,
-and cf-threat warning stopped vehicles in the threat path. Republish `cfengine` (and redeploy both transforms)
-so the running pipeline matches the submitted commit.
+`cfengine` 1.0.1 (built from commit `fcdece8`) was published from the dev environment with **Publish Application
+→ Update Existing**. Each transform was then switched to 1.0.1 in place: open the block, **Edit**, pick the
+version, **Save**. The environment variables, including the password, carry over.
+
+On restart a transform resumes from its group's last committed offset. On 29 Nov it replayed about a minute of
+backlog: cf-detector sent 991 replayed pings older than 30 s to `enma_cf_dlq` as `stale`, and cf-threat
+replayed a few old incident transitions. It was back to live processing within seconds.

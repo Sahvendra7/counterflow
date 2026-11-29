@@ -85,6 +85,9 @@ class State:
     def snapshot(self):
         now = time.time() * 1000
         with self.lock:
+            for q in self.counts.values():  # rates must fall to 0 when a topic goes quiet
+                while q and now - q[0] > 5000:
+                    q.popleft()
             for vid in [k for k, m in self.vehicles.items() if now - m["_recv"] > 10000]:
                 del self.vehicles[vid]
             for tid in [k for k, (t, _) in self.warnings.items() if now - t > 3000]:

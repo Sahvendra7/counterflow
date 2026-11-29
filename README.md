@@ -154,6 +154,16 @@ Latency is measured on one clock. The simulator stamps `t_gen` and the gateway t
 machine, so the figure includes the internet round trip to Condense and has no clock skew. It does not measure
 an in-cab device, because there isn't one.
 
+After the transforms were updated to `cfengine` 1.0.1, a second cycle (13:05–13:07 IST) gave the same picture:
+- glitch dismissed in 2 s;
+- wrong-way car confirmed 4 s after it was suspected;
+- first warning after 5.2 s;
+- 11 vehicles warned and G-MYS-12.5 lit;
+- end-to-end p50 173–315 ms.
+
+The log is [docs/evidence/live-run-2026-11-29-v1.0.1.txt](docs/evidence/live-run-2026-11-29-v1.0.1.txt). Its
+first lines show the restart replay described in the setup doc.
+
 ## Run it
 
 Requirements: Python 3.11+, the event's Kafka SASL credential, and network access to the Condense sandbox.
@@ -161,7 +171,7 @@ Requirements: Python 3.11+, the event's Kafka SASL credential, and network acces
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 cp .env.example .env            # once; then put the SASL credential in .env (scripts/set_kafka_password.sh)
-.venv/bin/python -m pytest -q   # 32 tests, no network needed
+.venv/bin/python -m pytest -q   # 33 tests, no network needed
 .venv/bin/python scripts/benchmark.py
 ```
 

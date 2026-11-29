@@ -1,0 +1,17 @@
+13:04:29 CONFIRMED SIM-DL3C-0007 km 14.6 reason None first_warn_ms 5297 warned_total 8
+13:04:29 DISMISSED SIM-KA89-1119 km 16.4 reason not_sustained first_warn_ms None warned_total 0
+13:04:29 RESOLVED SIM-DL3C-0007 km 14.3 reason stopped first_warn_ms 6282 warned_total 14
+13:04:29 DISMISSED SIM-KA89-1119 km 20.2 reason not_sustained first_warn_ms None warned_total 0
+13:04:29 RESOLVED SIM-DL3C-0007 km 14.3 reason stopped first_warn_ms 5274 warned_total 17
+13:04:29 DISMISSED SIM-KA89-1119 km 24.0 reason not_sustained first_warn_ms None warned_total 0
+13:04:29 RESOLVED SIM-DL3C-0007 km 14.3 reason stopped first_warn_ms 6269 warned_total 9
+13:04:29 DISMISSED SIM-KA89-1119 km 2.8 reason not_sustained first_warn_ms None warned_total 0
+13:04:33 DISMISSED SIM-DL3C-0007 km 14.4 reason not_sustained first_warn_ms None warned_total 0
+13:05:12 SUSPECTED SIM-KA89-1119 km 12.6 reason None first_warn_ms None warned_total 0
+13:05:14 DISMISSED SIM-KA89-1119 km 12.6 reason not_sustained first_warn_ms None warned_total 0
+13:05:42 SUSPECTED SIM-DL3C-0007 km 15.5 reason None first_warn_ms None warned_total 0
+13:05:46 CONFIRMED SIM-DL3C-0007 km 15.4 reason None first_warn_ms 5186 warned_total 5
+13:06:56 RESOLVED SIM-DL3C-0007 km 14.3 reason stopped first_warn_ms 5186 warned_total 11
+rates {'matched': 128.8, 'incidents': 1.2, 'v2x': 6.2, 'vms': 1.0, 'dlq': 198.2} dlq 991 dismissed_total 7 max vehicles 122
+max concurrent targets 7 gantries lit ['G-MYS-12.5']
+e2e latency p50 range ms 173 - 315  p95 range 272 - 909

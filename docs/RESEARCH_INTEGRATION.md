@@ -59,7 +59,7 @@ documentation that matches the deployed system. None of them works on seconds-sc
 
 Tests added: future timestamp to DLQ, direction-normal hysteresis, detector restart re-confirmation, threat
 restart recovery from heartbeat, stale positions not targeted, stopped vehicle warned, gateway latency and
-dismissal counting. 32 tests pass.
+dismissal counting, rates decaying on quiet topics. 33 tests pass.
 
 ## 4. Current versus required
 
@@ -72,7 +72,7 @@ dismissal counting. 32 tests pass.
 | Restart behaviour | ✅ tested in process, not tested live | the two restart tests above |
 | Decoy suppression | ✅ | benchmark 10/10 and live dismissal |
 | Dashboard read-only and accurate | ✅ after fixes 2 to 4 | the gateway has no detection code |
-| Deployed code equals the submitted commit | ⚠️ **not yet** | cfengine 1.0.0 predates fix 1 and the metadata refresh. Republish as 1.0.1. |
+| Deployed code equals the submitted commit | ✅ | cfengine 1.0.1, built from `fcdece8`, runs both transforms; verified live at 13:05 IST |
 | Ghost (unconnected) wrong-way inference | ❌ not built | section 5 |
 | Pipeline canvas screenshot, demo video, form | ❌ to do | |
 
@@ -93,7 +93,7 @@ be revisited only if the redeploy, screenshot and video are done early.
 
 ## 6. Ranked tasks before submission
 
-1. Republish `cfengine` 1.0.1 and redeploy cf-detector and cf-threat (deployed code must equal the commit).
+1. ~~Republish `cfengine` 1.0.1 and redeploy both transforms~~ done 13:03 IST.
 2. Pipeline canvas screenshot into `docs/`.
 3. Record the demo video (under 5 minutes). Say that data is simulated, show the Condense canvas, and say the
    console is a read-only consumer of Condense output topics.
@@ -106,7 +106,7 @@ be revisited only if the redeploy, screenshot and video are done early.
 - [x] No secrets in the repository or its history (`.env` is git-ignored; scanned before going public)
 - [x] README matches the deployed architecture; licences and AI use declared
 - [x] Benchmarks have a reproducible method; simulated and real-world claims are kept apart
-- [ ] Deployed version equals the submitted commit (republish 1.0.1)
+- [x] Deployed version equals the submitted commit (cfengine 1.0.1)
 - [ ] Canvas screenshot
 - [ ] Demo video
 - [ ] Form submitted with the public repo URL and full commit SHA
