@@ -45,6 +45,12 @@ it adds, and what this prototype demonstrates, is:
 
 ## Architecture
 
+![Counterflow architecture](docs/screenshots/architecture.png)
+
+The deployed Condense pipeline (`cf-ingest` 1.0.1, `cf-detector` and `cf-threat` on `cfengine` 1.0.2, all running):
+
+![Condense pipeline canvas](docs/screenshots/condense-pipeline.png)
+
 ```mermaid
 flowchart LR
   subgraph Local["Outside Condense (allowed)"]

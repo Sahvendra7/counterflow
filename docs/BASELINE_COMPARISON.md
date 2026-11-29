@@ -23,7 +23,7 @@ For each of the ten seeds used by `scripts/benchmark.py`, the simulator generate
 
 | Method | What it is |
 |---|---|
-| **Counterflow** | `cf.detector` + `cf.threat`, the code deployed in Condense, unmodified. |
+| **Counterflow** | `cf.detector` + `cf.threat` from this repository, unmodified, run offline. This includes the `e8f35ba` fixes, which are not yet republished to Condense (Condense runs `cfengine` 1.0.2). Detection logic is the same in both; the comparison does not exercise the fixed paths (U-turn, restart replay, malformed input). |
 | **Baseline A** | A single-sample rule on Counterflow's own map matching. It alerts on the first ping that is on the road, has a known carriageway, is heading opposite that carriageway's legal direction and is at ≥ 15 km/h. Matching is identical; there is no confirmation window. |
 | **Baseline B** | The same single-sample rule with a loose 50 m road snap. The carriageway is the side of the centreline, with no 1–22 m lateral gate. |
 

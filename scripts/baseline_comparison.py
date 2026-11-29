@@ -7,7 +7,7 @@ against the same ground truth (the simulator's scripted wrong-way car; every oth
   python scripts/baseline_comparison.py --json out.json # also write raw per-seed results
 
 Methods (baselines live only in this file; production code is untouched):
-  counterflow  cf.detector + cf.threat as deployed. ALERT = an incident reaches CONFIRMED (that is the moment
+  counterflow  cf.detector + cf.threat from this repository, run offline (Condense runs cfengine 1.0.2). ALERT = an incident reaches CONFIRMED (that is the moment
                vehicles and gantries are warned). SUSPECTED warns nobody, so it is not an alert.
   baseline_a   single-sample rule on Counterflow's own map matching: ALERT on the first ping that is against the
                flow (on road, carriageway known, heading opposite its legal direction, >= 15 km/h). Same matching,
