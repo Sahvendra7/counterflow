@@ -79,9 +79,11 @@ function renderStatus(s) {
 }
 
 // ---------- main render ----------
+// `now` is the gateway's clock (snapshot.t), so retention uses t_recv, which the gateway stamps on the same clock.
+// t_emit comes from a Condense container whose clock may be skewed against the gateway's.
 function pickIncident(incs, now) {
   return incs.find((i) => i.state === "CONFIRMED") || incs.find((i) => i.state === "SUSPECTED")
-    || incs.find((i) => i.state === "RESOLVED" && now - (num(i.t_emit) || 0) < 60000) || null;
+    || incs.find((i) => i.state === "RESOLVED" && now - (num(i.t_recv) ?? num(i.t_emit) ?? 0) < 60000) || null;
 }
 
 function render(s) {
@@ -167,19 +169,25 @@ function incidentBody(i, state) {
   const speed = num(i.speed_kmph);
   const title = h("h3", "inc-title", titleText);
   title.id = "incidentH";
-  const order = ["SUSPECTED", "CONFIRMED", "RESOLVED"];
+  const dismissed = state === "DISMISSED";   // suspected -> dismissed: it never reached confirmed or resolved
+  const order = ["SUSPECTED", "CONFIRMED", dismissed ? "DISMISSED" : "RESOLVED"];
   const at = order.indexOf(state);
-  const step = (name, t, idx) => h("li", idx < at ? "done" : idx === at ? "done cur-" + cls : null,
+  const step = (name, t, idx) => h("li", idx < at && !(dismissed && idx === 1) ? "done" : idx === at ? "done cur-" + cls : null,
     h("b", null, name), h("time", null, fmtT(t)));
   const out = [
     h("div", "inc-top", title, h("span", "chip st-" + cls, cls)),
     h("p", "inc-vehicle", str(i.ww_vehicle_id)),
     h("p", "inc-where", `${cwName(i.carriageway)} carriageway, km ${km(i.chainage_m)}`
       + (speed == null ? "" : `, ${Math.round(speed)} km/h`)),
-    h("ol", "steps", step("Suspected", i.t_suspected, 0), step("Confirmed", i.t_confirmed, 1),
-      step("Resolved", i.t_resolved, 2)),
+    h("ol", "steps", step("Suspected", i.t_suspected, 0), step("Confirmed", dismissed ? null : i.t_confirmed, 1),
+      step(dismissed ? "Dismissed" : "Resolved", i.t_resolved, 2)),
   ];
-  if (state === "SUSPECTED" || state === "DISMISSED") {
+  if (state === "DISMISSED") {
+    out.push(h("p", "inc-note", `Reason: ${words(i.resolve_reason) || "not given"}. The suspicion was not `
+      + "sustained, so it was never confirmed and no one was warned."));
+    return out;
+  }
+  if (state === "SUSPECTED") {
     out.push(h("p", "inc-note", "Confirming. Condense needs 5 s of sustained travel against the flow before it "
       + "warns anyone; a short GPS glitch is dismissed instead."));
     return out;
@@ -466,10 +474,23 @@ function gantryGeo(lit) {
     properties: { lit: Object.prototype.hasOwnProperty.call(lit, g.id) }, geometry: { type: "Point", coordinates: g.lonlat } })) };
 }
 
+// Threat path from chainage `from` to `to`, with exact (interpolated) end points: filtering the 100 m vertices alone
+// cut up to 99 m off each end and drew nothing at all for a path shorter than one vertex spacing.
 function slice(cw, from, to) {
-  const lo = Math.min(from, to), hi = Math.max(from, to);
-  const pts = (road.carriageways[cw] || []).filter((_, k) => road.chainages[k] >= lo && road.chainages[k] <= hi);
-  return pts.length > 1 ? { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: pts } } : null;
+  const pts = (road && road.carriageways && road.carriageways[cw]) || [], chs = (road && road.chainages) || [];
+  if (pts.length < 2 || pts.length !== chs.length || num(from) == null || num(to) == null) return null;
+  const lo = Math.max(chs[0], Math.min(from, to)), hi = Math.min(chs[chs.length - 1], Math.max(from, to));
+  if (!(hi > lo)) return null;
+  const at = (c) => {
+    let k = 0;
+    while (k < chs.length - 2 && chs[k + 1] < c) k++;
+    const span = chs[k + 1] - chs[k], f = span > 0 ? (c - chs[k]) / span : 0;
+    return [pts[k][0] + f * (pts[k + 1][0] - pts[k][0]), pts[k][1] + f * (pts[k + 1][1] - pts[k][1])];
+  };
+  const coords = [at(lo)];
+  for (let k = 0; k < chs.length; k++) if (chs[k] > lo && chs[k] < hi) coords.push(pts[k]);
+  coords.push(at(hi));
+  return { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } };
 }
 
 function renderMap(s, inc) {
@@ -518,7 +539,18 @@ async function init() {
     $("mapNote").textContent = "The gateway did not return the road geometry, so the map can't be drawn.";
     $("mapNote").hidden = false;
   }
-  if (road) { buildGantries(); renderGantries({}); initMap(); }
+  if (road) {
+    buildGantries(); renderGantries({});
+    try {
+      if (typeof maplibregl === "undefined") throw new Error("maplibre-gl not loaded");
+      initMap();
+    } catch (_) {   // CDN blocked or no WebGL: incidents, targets, signs and figures still work without the map
+      map = null; mapReady = false;
+      $("mapNote").textContent = "The map library could not load, so the map is not shown. Incidents, warnings, "
+        + "gantry signs and figures below still come from the pipeline.";
+      $("mapNote").hidden = false;
+    }
+  }
   connect();
   setInterval(() => renderStatus(last), 1000);   // freshness keeps ticking even if the stream goes quiet
 }
@@ -526,7 +558,7 @@ async function init() {
 // Browser: start. Node (tests/console_render.test.js): export the renderers instead.
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { renderIncident, renderTargets, renderGantries, renderTimeline, render, streamState, vehiclePopup,
-    h, setRoad: (r) => { road = r; gantryRows = null; }, setStream: (v, t) => { sse = v; lastRecv = t; } };
+    h, slice, pickIncident, init, setRoad: (r) => { road = r; gantryRows = null; }, setStream: (v, t) => { sse = v; lastRecv = t; } };
 } else {
   init();
 }

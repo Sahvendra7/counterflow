@@ -72,6 +72,9 @@ def feed(start, state):
             time.sleep(1)
             now = time.time() * 1000
             ingest([(tp, dict(v, t_gen=now - FIXTURE_LATENCY_MS) if tp == "matched" else v) for tp, v in keep], now)
+            with gw.S.lock:   # synthetic: keep a held incident "just received" so the console does not age it out
+                for inc in gw.S.incidents.values():
+                    inc["t_recv"] = now
     t = start
     while True:
         clock["t"] = time.time() * 1000

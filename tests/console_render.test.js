@@ -141,4 +141,48 @@ app.render({ t: 0, connected: true, stream_age_ms: null, vehicles: [], incidents
 assert(/Waiting for pipeline output/.test(ids.incident.textContent), ids.incident.textContent);
 noJunk("waiting", ids.incident);
 
-console.log("console render: hostile strings rendered as text only; severity classes match CSS; states clean");
+// ---- 6. dismissed suspicion: its own truthful state, never "Confirming" ----
+app.renderIncident(Object.assign({}, base, { state: "DISMISSED", t_resolved: 3, resolve_reason: "not_sustained" }), []);
+noJunk("dismissed", ids.incident);
+assert(/Suspicion dismissed/.test(ids.incident.textContent), ids.incident.textContent);
+assert(!/Confirming|Vehicles warned|Resolved/.test(ids.incident.textContent), ids.incident.textContent);
+assert(/Dismissed/.test(ids.incident.textContent));
+assert(/not sustained/.test(ids.incident.textContent) && /no one was warned/.test(ids.incident.textContent));
+
+// ---- 7. threat path: exact interpolated end points, short paths, reverse and invalid input ----
+const R2 = { chainages: [0, 100, 200, 300, 300], carriageways: { MYS: [[0, 0], [1, 0], [2, 0], [3, 0], [3, 0]] },
+  gantries: [] };
+app.setRoad(R2);
+const coords = (f) => f && f.geometry.coordinates.map((c) => c.map((x) => +x.toFixed(6)));
+assert.deepStrictEqual(coords(app.slice("MYS", 150, 250)), [[1.5, 0], [2, 0], [2.5, 0]]);
+assert.deepStrictEqual(coords(app.slice("MYS", 250, 150)), coords(app.slice("MYS", 150, 250)), "reverse direction");
+assert.deepStrictEqual(coords(app.slice("MYS", 120, 160)), [[1.2, 0], [1.6, 0]], "shorter than vertex spacing");
+assert.deepStrictEqual(coords(app.slice("MYS", -50, 400)), [[0, 0], [1, 0], [2, 0], [3, 0]], "clamped to the road");
+assert.deepStrictEqual(coords(app.slice("MYS", 280, 300)), [[2.8, 0], [3, 0]], "duplicate end chainage");
+for (const [a, b] of [[100, 100], [NaN, 200], [null, 200], ["x", 1]]) assert.strictEqual(app.slice("MYS", a, b), null);
+assert.strictEqual(app.slice("BLR", 0, 100), null, "unknown carriageway");
+app.setRoad(ROAD);
+
+// ---- 8. incident retention uses the gateway clock (t_recv), not a skewed Condense t_emit ----
+const res = { incident_id: "R", state: "RESOLVED", t_recv: 100000, t_emit: 100000 - 3600000 };   // transform 1 h behind
+assert.strictEqual(app.pickIncident([res], 130000), res, "recently resolved incident still shown");
+assert.strictEqual(app.pickIncident([Object.assign({}, res, { t_emit: 100000 + 3600000 })], 170000), null,
+  "clock ahead does not pin it either");
+assert.strictEqual(app.pickIncident([{ incident_id: "O", state: "RESOLVED", t_emit: 100000 }], 130000).incident_id, "O",
+  "older gateways without t_recv still work");
+
+// ---- 9. map library missing: no exception, a clear note, the rest of the console still renders ----
+(async () => {
+  const notes = [];
+  global.fetch = async () => ({ ok: true, json: async () => ROAD_FULL });
+  const ROAD_FULL = Object.assign({ chainages: [0, 100], carriageways: { MYS: [[76, 12.5], [76.1, 12.5]],
+    BLR: [[76, 12.49], [76.1, 12.49]] }, attribution: "x" }, ROAD);
+  global.EventSource = class { constructor() { notes.push("sse"); } };
+  global.setInterval = () => 0;
+  delete global.maplibregl;
+  await app.init();
+  assert(!ids.mapNote.hidden && /map library could not load/.test(ids.mapNote.textContent), ids.mapNote.textContent);
+  assert(notes.includes("sse"), "stream still connects without the map");
+  console.log("console render: hostile strings rendered as text only; severity classes match CSS; states clean; "
+    + "dismissed, path interpolation, clock skew and missing MapLibre covered");
+})().catch((e) => { console.error(e); process.exit(1); });

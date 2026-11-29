@@ -18,6 +18,7 @@ import math
 import os
 import random
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -130,18 +131,22 @@ class HttpSink:
                                    limits=httpx.Limits(max_connections=32, max_keepalive_connections=32))
         self.pool = ThreadPoolExecutor(16)
         self.errors = 0
+        self._lock = threading.Lock()   # _post runs on 16 pool threads
+
+    def _error(self, msg):
+        with self._lock:
+            self.errors += 1
+            n = self.errors
+        if n % 50 == 1:
+            print(msg, file=sys.stderr)
 
     def _post(self, body):
         try:
             r = self.client.post(self.url, content=json.dumps(body))
             if r.status_code >= 300:
-                self.errors += 1
-                if self.errors % 50 == 1:
-                    print(f"[sim] HTTP {r.status_code}: {r.text[:200]}", file=sys.stderr)
+                self._error(f"[sim] HTTP {r.status_code}: {r.text[:200]}")
         except Exception as e:  # keep simulating through blips
-            self.errors += 1
-            if self.errors % 50 == 1:
-                print(f"[sim] HTTP error: {e}", file=sys.stderr)
+            self._error(f"[sim] HTTP error: {e}")
 
     def send(self, pings):
         if self.batch:
@@ -182,7 +187,7 @@ def main():
     if a.sink == "http":
         if not a.url:
             sys.exit("set --url or CF_HTTP_URL to the cf-ingest HTTPS endpoint on Condense")
-        headers = json.loads(os.getenv("CF_HTTP_HEADERS", "{}"))
+        headers = json.loads(os.getenv("CF_HTTP_HEADERS") or "{}")
         if os.getenv("CF_INGEST_TOKEN"):
             headers.setdefault("X-CF-Token", os.environ["CF_INGEST_TOKEN"])
         sink = HttpSink(a.url, headers, not a.no_batch)

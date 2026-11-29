@@ -51,7 +51,7 @@ but only as GeoJSON properties, which MapLibre never parses as HTML.
 **U1.** The rewrite first passed `null` to `replaceChildren`, which browsers render as the text "null". The
 live console showed it. The fake DOM now behaves like a browser here, and a test asserts a normal confirmed
 incident shows no "null", "undefined" or "NaN"; that test fails on the unfixed code (checked). Asset links now
-carry `?v=2`, so a browser cannot keep running an old `app.js` after an update.
+carry a version query (`?v=4` at present), so a browser cannot keep running an old `app.js` after an update.
 
 ### S2 and S3. Ingest authentication (`cf/ingest.py`)
 

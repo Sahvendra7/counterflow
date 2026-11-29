@@ -40,7 +40,11 @@ def resample(coords, start, length, step):
 
 
 def main():
-    src = json.load(open(sys.argv[1])) if len(sys.argv) > 1 else json.load(urllib.request.urlopen(OSRM, timeout=30))
+    if len(sys.argv) > 1:
+        with open(sys.argv[1]) as f:
+            src = json.load(f)
+    else:
+        src = json.load(urllib.request.urlopen(OSRM, timeout=30))
     steps = src["routes"][0]["legs"][0]["steps"]
     expressway = max((s for s in steps if "Expressway" in (s.get("name") or "")), key=lambda s: s["distance"])
     line = resample(expressway["geometry"]["coordinates"], START_M, LENGTH_M, STEP_M)

@@ -22,4 +22,7 @@ while time.time() < end:
     time.sleep(2)
 print("rates", last["rates"], "dlq", last["dlq_total"], "dismissed_total", last["dismissed_total"], "max vehicles", maxveh)
 print("max concurrent targets", best["targets"], "gantries lit", sorted(best["gantries"]))
-print("e2e latency p50 range ms", round(min(a for a,_ in lat)), "-", round(max(a for a,_ in lat)), " p95 range", round(min(b for _,b in lat)), "-", round(max(b for _,b in lat)))
+if not lat:
+    print("e2e latency: no samples (no matched records reached the gateway)")
+else:
+  print("e2e latency p50 range ms", round(min(a for a,_ in lat)), "-", round(max(a for a,_ in lat)), " p95 range", round(min(b for _,b in lat)), "-", round(max(b for _,b in lat)))

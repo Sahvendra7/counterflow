@@ -4,6 +4,7 @@ raw ping -> validate -> map-match (carriageway, chainage, legal vs actual direct
 Emits every valid ping to `matched`, state transitions to `suspects`, rejects to `dlq`.
 State lives in memory; after a restart it is rebuilt from the live stream within about 5 s.
 """
+import json
 import math
 import time
 
@@ -43,8 +44,13 @@ class Detector:
 
     def _dlq(self, raw, reason):
         vid = raw.get("vehicle_id") if isinstance(raw, dict) else None
-        return [("dlq", str(vid) if vid else None,
-                 {"reason": reason, "record": raw, "t_rejected": int(self.clock())})]
+        try:   # keep the evidence, but never let it break strict-JSON serialization of the DLQ record
+            json.dumps(raw, allow_nan=False)
+            record = raw
+        except (TypeError, ValueError):
+            record = {"__unserializable__": repr(raw)[:500]}
+        return [("dlq", str(vid)[:200] if vid else None,
+                 {"reason": reason, "record": record, "t_rejected": int(self.clock())})]
 
     def process(self, raw):
         self._calls += 1
@@ -59,6 +65,10 @@ class Detector:
             return self._dlq(raw, "missing:" + ",".join(missing))
         if not all(_num(raw[k]) for k in REQUIRED[1:]) or not isinstance(raw["vehicle_id"], str):
             return self._dlq(raw, "bad_types")
+        if not raw["vehicle_id"].strip():
+            return self._dlq(raw, "bad_vehicle_id")
+        if raw["speed_kmph"] < 0:
+            return self._dlq(raw, "bad_speed")   # 0 is a real stopped car; negative is a broken sensor/feed
         now, ts = self.clock(), raw["ts"]
         if now - ts > STALE_MS:
             return self._dlq(raw, "stale")
@@ -94,7 +104,7 @@ class Detector:
              "chainage_m": round(p.chainage_m, 1), "lateral_m": round(p.lateral_m, 2),
              "carriageway": carriageway, "dir_legal": dir_legal, "dir_actual": dir_actual,
              "on_road": on_road, "wrong_dir": wrong_dir, "against_flow": against, "evasive": evasive,
-             "sim": bool(raw.get("sim", False)), "t_gen": raw.get("t_gen", ts), "t_matched": int(now)}
+             "sim": bool(raw.get("sim", False)), "t_gen": raw["t_gen"] if _num(raw.get("t_gen")) else ts, "t_matched": int(now)}
         outs = [("matched", vid, m)]
         outs += self._window(st, m)
         return outs
