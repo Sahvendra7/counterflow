@@ -139,6 +139,20 @@ Read these for what they are. The scenario and the thresholds were written by th
 the logic is consistent and repeatable, not that it is accurate on real roads. The few misses are vehicles at
 the 3 km edge of the path, where GNSS noise moves them across the boundary.
 
+**Against simple baselines, on identical input.** `python scripts/baseline_comparison.py` feeds the same raw pings
+for each seed to Counterflow and to two single-sample rules. Baseline A uses Counterflow's own map matching
+without the 5 s confirmation; Baseline B uses a loose 50 m road snap. An alert is the moment a method would warn
+other road users, counted per episode, not per ping. Method and limits: [docs/BASELINE_COMPARISON.md](docs/BASELINE_COMPARISON.md).
+
+| Seeds 1–10 | Detected | False alert episodes | GNSS-glitch false alerts | Service-road false alerts | Detection delay |
+|---|---:|---:|---:|---:|---:|
+| Counterflow | 10/10 | 0 | 0 | 0 | 5.0 s |
+| Baseline A (no confirmation window) | 10/10 | 11 | 10 | 0 | 0 s |
+| Baseline B (loose road snap) | 10/10 | 26 | 10 | 10 | 0 s |
+
+The 5 s delay is the price of not warning a corridor of drivers about a GPS glitch. It is a trade-off, and the
+baselines are faster.
+
 **2. Live run on Condense (measured, simulated input).** With the simulator on a laptop posting to cf-ingest
 on Condense, and the console gateway on the same laptop, `scripts/live_capture.py` recorded one full cycle on
 29 Nov 2026, 12:49–12:53 IST. The raw log is in [docs/evidence/live-run-2026-11-29.txt](docs/evidence/live-run-2026-11-29.txt).
@@ -186,7 +200,7 @@ Requirements: Python 3.11+, the event's Kafka SASL credential, and network acces
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 cp .env.example .env            # once; then put the SASL credential in .env (scripts/set_kafka_password.sh)
-.venv/bin/python -m pytest -q   # 60 tests, no network needed (2 use node if installed)
+.venv/bin/python -m pytest -q   # 126 tests, no network needed (2 use node if installed)
 .venv/bin/python scripts/benchmark.py
 ```
 

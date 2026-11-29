@@ -1,0 +1,36 @@
+seed | method | detected | delay_s | false_alert_episodes | glitch | service_road | alert_pings
+1 | counterflow | True | 5.0 | 0 | 0 | 0 | None
+1 | baseline_a | True | 0.0 | 1 | 1 | 0 | 65
+1 | baseline_b | True | 0.0 | 2 | 1 | 1 | 125
+2 | counterflow | True | 5.0 | 0 | 0 | 0 | None
+2 | baseline_a | True | 0.0 | 1 | 1 | 0 | 65
+2 | baseline_b | True | 0.0 | 3 | 1 | 1 | 126
+3 | counterflow | True | 5.0 | 0 | 0 | 0 | None
+3 | baseline_a | True | 0.0 | 1 | 1 | 0 | 65
+3 | baseline_b | True | 0.0 | 2 | 1 | 1 | 125
+4 | counterflow | True | 5.0 | 0 | 0 | 0 | None
+4 | baseline_a | True | 0.0 | 2 | 1 | 0 | 66
+4 | baseline_b | True | 0.0 | 3 | 1 | 1 | 126
+5 | counterflow | True | 5.0 | 0 | 0 | 0 | None
+5 | baseline_a | True | 0.0 | 1 | 1 | 0 | 65
+5 | baseline_b | True | 0.0 | 2 | 1 | 1 | 125
+6 | counterflow | True | 5.0 | 0 | 0 | 0 | None
+6 | baseline_a | True | 0.0 | 1 | 1 | 0 | 65
+6 | baseline_b | True | 0.0 | 4 | 1 | 1 | 127
+7 | counterflow | True | 5.0 | 0 | 0 | 0 | None
+7 | baseline_a | True | 0.0 | 1 | 1 | 0 | 65
+7 | baseline_b | True | 0.0 | 3 | 1 | 1 | 126
+8 | counterflow | True | 5.0 | 0 | 0 | 0 | None
+8 | baseline_a | True | 0.0 | 1 | 1 | 0 | 65
+8 | baseline_b | True | 0.0 | 2 | 1 | 1 | 125
+9 | counterflow | True | 5.0 | 0 | 0 | 0 | None
+9 | baseline_a | True | 0.0 | 1 | 1 | 0 | 65
+9 | baseline_b | True | 0.0 | 3 | 1 | 1 | 126
+10 | counterflow | True | 5.0 | 0 | 0 | 0 | None
+10 | baseline_a | True | 0.0 | 1 | 1 | 0 | 65
+10 | baseline_b | True | 0.0 | 2 | 1 | 1 | 125
+
+method | detected | missed | recall | false alert episodes | GNSS-glitch false alerts | service-road false alerts | detection delay s
+counterflow | 10/10 | 0 | 1.0 | 0 | 0 | 0 | 5.0-5.0
+baseline_a | 10/10 | 0 | 1.0 | 11 | 10 | 0 | 0.0-0.0
+baseline_b | 10/10 | 0 | 1.0 | 26 | 10 | 10 | 0.0-0.0

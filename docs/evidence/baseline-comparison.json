@@ -1,0 +1,425 @@
+{
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "per_seed": {
+  "1": {
+   "counterflow": {
+    "detected": true,
+    "delay_s": 5.0,
+    "false_alert_episodes": 0,
+    "false_alert_vehicles": [],
+    "glitch_false_alerts": 0,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": null
+   },
+   "baseline_a": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 1,
+    "false_alert_vehicles": [
+     "SIM-KA89-1119"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": 65
+   },
+   "baseline_b": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 2,
+    "false_alert_vehicles": [
+     "SIM-KA51-SR01",
+     "SIM-KA89-1119"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 1,
+    "true_alert_episodes": 1,
+    "alert_pings": 125
+   }
+  },
+  "2": {
+   "counterflow": {
+    "detected": true,
+    "delay_s": 5.0,
+    "false_alert_episodes": 0,
+    "false_alert_vehicles": [],
+    "glitch_false_alerts": 0,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": null
+   },
+   "baseline_a": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 1,
+    "false_alert_vehicles": [
+     "SIM-KA89-1119"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": 65
+   },
+   "baseline_b": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 3,
+    "false_alert_vehicles": [
+     "SIM-KA51-SR01",
+     "SIM-KA89-1119",
+     "SIM-MH73-1153"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 1,
+    "true_alert_episodes": 1,
+    "alert_pings": 126
+   }
+  },
+  "3": {
+   "counterflow": {
+    "detected": true,
+    "delay_s": 5.0,
+    "false_alert_episodes": 0,
+    "false_alert_vehicles": [],
+    "glitch_false_alerts": 0,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": null
+   },
+   "baseline_a": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 1,
+    "false_alert_vehicles": [
+     "SIM-KA89-1119"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": 65
+   },
+   "baseline_b": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 2,
+    "false_alert_vehicles": [
+     "SIM-KA51-SR01",
+     "SIM-KA89-1119"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 1,
+    "true_alert_episodes": 1,
+    "alert_pings": 125
+   }
+  },
+  "4": {
+   "counterflow": {
+    "detected": true,
+    "delay_s": 5.0,
+    "false_alert_episodes": 0,
+    "false_alert_vehicles": [],
+    "glitch_false_alerts": 0,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": null
+   },
+   "baseline_a": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 2,
+    "false_alert_vehicles": [
+     "SIM-KA89-1119",
+     "SIM-MH61-1561"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": 66
+   },
+   "baseline_b": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 3,
+    "false_alert_vehicles": [
+     "SIM-KA51-SR01",
+     "SIM-KA89-1119",
+     "SIM-MH61-1561"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 1,
+    "true_alert_episodes": 1,
+    "alert_pings": 126
+   }
+  },
+  "5": {
+   "counterflow": {
+    "detected": true,
+    "delay_s": 5.0,
+    "false_alert_episodes": 0,
+    "false_alert_vehicles": [],
+    "glitch_false_alerts": 0,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": null
+   },
+   "baseline_a": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 1,
+    "false_alert_vehicles": [
+     "SIM-KA89-1119"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": 65
+   },
+   "baseline_b": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 2,
+    "false_alert_vehicles": [
+     "SIM-KA51-SR01",
+     "SIM-KA89-1119"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 1,
+    "true_alert_episodes": 1,
+    "alert_pings": 125
+   }
+  },
+  "6": {
+   "counterflow": {
+    "detected": true,
+    "delay_s": 5.0,
+    "false_alert_episodes": 0,
+    "false_alert_vehicles": [],
+    "glitch_false_alerts": 0,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": null
+   },
+   "baseline_a": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 1,
+    "false_alert_vehicles": [
+     "SIM-KA89-1119"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": 65
+   },
+   "baseline_b": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 4,
+    "false_alert_vehicles": [
+     "SIM-KA44-1884",
+     "SIM-KA51-SR01",
+     "SIM-KA59-2139",
+     "SIM-KA89-1119"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 1,
+    "true_alert_episodes": 1,
+    "alert_pings": 127
+   }
+  },
+  "7": {
+   "counterflow": {
+    "detected": true,
+    "delay_s": 5.0,
+    "false_alert_episodes": 0,
+    "false_alert_vehicles": [],
+    "glitch_false_alerts": 0,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": null
+   },
+   "baseline_a": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 1,
+    "false_alert_vehicles": [
+     "SIM-KA89-1119"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": 65
+   },
+   "baseline_b": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 3,
+    "false_alert_vehicles": [
+     "SIM-KA51-SR01",
+     "SIM-KA89-1119",
+     "SIM-MH16-2326"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 1,
+    "true_alert_episodes": 1,
+    "alert_pings": 126
+   }
+  },
+  "8": {
+   "counterflow": {
+    "detected": true,
+    "delay_s": 5.0,
+    "false_alert_episodes": 0,
+    "false_alert_vehicles": [],
+    "glitch_false_alerts": 0,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": null
+   },
+   "baseline_a": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 1,
+    "false_alert_vehicles": [
+     "SIM-KA89-1119"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": 65
+   },
+   "baseline_b": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 2,
+    "false_alert_vehicles": [
+     "SIM-KA51-SR01",
+     "SIM-KA89-1119"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 1,
+    "true_alert_episodes": 1,
+    "alert_pings": 125
+   }
+  },
+  "9": {
+   "counterflow": {
+    "detected": true,
+    "delay_s": 5.0,
+    "false_alert_episodes": 0,
+    "false_alert_vehicles": [],
+    "glitch_false_alerts": 0,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": null
+   },
+   "baseline_a": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 1,
+    "false_alert_vehicles": [
+     "SIM-KA89-1119"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": 65
+   },
+   "baseline_b": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 3,
+    "false_alert_vehicles": [
+     "SIM-KA51-SR01",
+     "SIM-KA89-1119",
+     "SIM-MH31-2581"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 1,
+    "true_alert_episodes": 1,
+    "alert_pings": 126
+   }
+  },
+  "10": {
+   "counterflow": {
+    "detected": true,
+    "delay_s": 5.0,
+    "false_alert_episodes": 0,
+    "false_alert_vehicles": [],
+    "glitch_false_alerts": 0,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": null
+   },
+   "baseline_a": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 1,
+    "false_alert_vehicles": [
+     "SIM-KA89-1119"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 0,
+    "true_alert_episodes": 1,
+    "alert_pings": 65
+   },
+   "baseline_b": {
+    "detected": true,
+    "delay_s": 0.0,
+    "false_alert_episodes": 2,
+    "false_alert_vehicles": [
+     "SIM-KA51-SR01",
+     "SIM-KA89-1119"
+    ],
+    "glitch_false_alerts": 1,
+    "service_road_false_alerts": 1,
+    "true_alert_episodes": 1,
+    "alert_pings": 125
+   }
+  }
+ },
+ "aggregate": {
+  "counterflow": {
+   "detected": 10,
+   "missed": 0,
+   "recall": 1.0,
+   "false_alert_episodes": 0,
+   "glitch_false_alerts": 0,
+   "service_road_false_alerts": 0,
+   "delay_s_min": 5.0,
+   "delay_s_max": 5.0
+  },
+  "baseline_a": {
+   "detected": 10,
+   "missed": 0,
+   "recall": 1.0,
+   "false_alert_episodes": 11,
+   "glitch_false_alerts": 10,
+   "service_road_false_alerts": 0,
+   "delay_s_min": 0.0,
+   "delay_s_max": 0.0
+  },
+  "baseline_b": {
+   "detected": 10,
+   "missed": 0,
+   "recall": 1.0,
+   "false_alert_episodes": 26,
+   "glitch_false_alerts": 10,
+   "service_road_false_alerts": 10,
+   "delay_s_min": 0.0,
+   "delay_s_max": 0.0
+  }
+ }
+}
