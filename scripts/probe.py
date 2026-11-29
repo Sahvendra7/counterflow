@@ -48,7 +48,8 @@ def main():
             import httpx
             url = os.environ.get("CF_HTTP_URL") or sys.exit("set CF_HTTP_URL")
             r = httpx.post(url, content=json.dumps(ping), timeout=10,
-                           headers={"Content-Type": "application/json", **json.loads(os.getenv("CF_HTTP_HEADERS", "{}"))})
+                           headers={"Content-Type": "application/json", **json.loads(os.getenv("CF_HTTP_HEADERS", "{}")),
+                                    **({"X-CF-Token": os.environ["CF_INGEST_TOKEN"]} if os.getenv("CF_INGEST_TOKEN") else {})})
             print(f"[probe] POST {probe_id} -> HTTP {r.status_code} {r.text[:120]!r}")
 
     end = time.time() + a.timeout

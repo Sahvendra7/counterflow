@@ -35,8 +35,13 @@ in `wheels/` because the builder cannot reach PyPI.
 
 Environment variables on every block: `KAFKA_BOOTSTRAP_SERVERS=20.219.168.118:9093`,
 `KAFKA_SECURITY_PROTOCOL=SASL_PLAINTEXT`, `KAFKA_SASL_MECHANISM=SCRAM-SHA-512`, `KAFKA_SASL_USERNAME=enma`,
-and `KAFKA_SASL_PASSWORD` (type Password; the SASL credential, never the portal login). Optional:
-`CF_INGEST_TOKEN` on cf-ingest to require an `X-CF-Token` header.
+and `KAFKA_SASL_PASSWORD` (type Password; the SASL credential, never the portal login).
+
+cf-ingest also needs `CF_INGEST_TOKEN` (type Password). From the code after `28426f2` onward, cf-ingest refuses to
+start without it, and every POST must send the same value as `X-CF-Token`. Put the same value in local `.env`
+so the simulator and probe send it. To republish cfingest without an outage, set the token on the connector
+*before* switching it to the new version. The deployed cfingest 1.0.0 predates this and accepts unauthenticated
+POSTs.
 
 The apps read and write the shared Kafka directly (the pattern other teams verified with the organisers);
 the pipeline canvas shows the three blocks and their logs and metrics.

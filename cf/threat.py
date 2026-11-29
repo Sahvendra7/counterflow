@@ -33,6 +33,9 @@ class ThreatEngine:
         if not isinstance(m, dict) or "vehicle_id" not in m or "ts" not in m:
             return []
         self.now = max(self.now, m["ts"])
+        prev = self.latest.get(m["vehicle_id"])
+        if prev is not None and m["ts"] <= prev["ts"]:
+            return []   # older or repeated position (a restarted upstream replays its backlog): keep the newest
         self.latest[m["vehicle_id"]] = m
         inc = self.open.get(m["vehicle_id"])
         if inc:
@@ -51,7 +54,7 @@ class ThreatEngine:
         if state == "CONFIRMED":
             if not inc:
                 inc = self._new(s, "SUSPECTED")  # recovery from a detector heartbeat after a restart
-            inc["_last_update"] = s["ts"]
+            inc["_last_update"], inc["sim"] = s["ts"], bool(s.get("sim", inc["sim"]))
             if inc["state"] != "CONFIRMED":
                 inc["state"], inc["t_confirmed"] = "CONFIRMED", s["ts"]
                 return [self._inc_out(inc)] + self._warn(inc)
@@ -76,7 +79,10 @@ class ThreatEngine:
     # -- internals --------------------------------------------------------------------------------
     def _new(self, s, state):
         self.seq += 1
-        inc = {"v": 1, "incident_id": f"INC-{self.seq:04d}-{s['vehicle_id']}", "state": state,
+        # id from the first wrong-way ping's timestamp: unique across restarts (a per-process counter restarted at
+        # 1 and reused ids), and a heartbeat recovery of the same incident gets the same id back
+        first = s.get("first_against_ts") or s.get("ts", self.now)
+        inc = {"v": 1, "incident_id": f"INC-{s['vehicle_id']}-{first}", "state": state, "sim": bool(s.get("sim")),
                "kind": "direct", "ww_vehicle_id": s["vehicle_id"], "carriageway": s.get("carriageway"),
                "chainage_m": s.get("chainage_m"), "dir_actual": s.get("dir_actual"),
                "speed_kmph": s.get("speed_kmph"), "path_from_m": None, "path_to_m": None,
@@ -110,9 +116,9 @@ class ThreatEngine:
         d = w["dir_actual"] or inc.get("dir_actual") or -w["dir_legal"]
         cw, ch, v_w = w["carriageway"], w["chainage_m"], max(w["speed_kmph"], 0.0)
         emit, outs, targets, min_tte = int(self.clock()), [], 0, None
-        base = {"incident_id": inc["incident_id"], "ww_vehicle_id": w["vehicle_id"], "ww_chainage_m": ch,
+        base = {"v": 1, "incident_id": inc["incident_id"], "ww_vehicle_id": w["vehicle_id"], "ww_chainage_m": ch,
                 "carriageway": cw, "t_gen_ww": w.get("t_gen"), "t_gen_first": inc.get("t_gen_first"),
-                "t_emit": emit, "sim": True}
+                "t_emit": emit, "sim": bool(w.get("sim"))}
         for v in self.latest.values():
             if v["vehicle_id"] == w["vehicle_id"] or not v.get("on_road") or v.get("carriageway") != cw:
                 continue
@@ -140,7 +146,7 @@ class ThreatEngine:
                                   target_chainage_m=g["chainage_m"],
                                   message=f"WRONG-WAY VEHICLE {gap / 1000:.1f} KM AHEAD - KEEP LEFT"))
         end = min(max(ch + d * PATH_M, 0.0), self.road.length_m)
-        inc.update(carriageway=cw, chainage_m=ch, dir_actual=d, speed_kmph=w["speed_kmph"],
+        inc.update(sim=bool(w.get("sim")), carriageway=cw, chainage_m=ch, dir_actual=d, speed_kmph=w["speed_kmph"],
                    path_from_m=ch, path_to_m=end, targets_now=targets,
                    targets_warned_total=len(inc["_warned"]), gantries_now=gantries, min_tte_s=min_tte)
         return outs + [self._inc_out(inc)]

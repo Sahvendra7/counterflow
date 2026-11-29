@@ -265,3 +265,71 @@ def test_demo_scenario_end_to_end():
     assert incidents[sc.glitch_vid][-1]["state"] == "DISMISSED"  # glitch suspected then dismissed
     assert "SIM-KA51-SR01" not in incidents                     # service road ignored entirely
     assert len(warned) >= 5
+
+
+# --- review regressions ----------------------------------------------------------------------------
+def test_older_position_does_not_overwrite_newer():
+    # a restarted upstream replays its backlog: T2 arrives, then the same vehicle at an older T1
+    e, _ = confirmed_engine()
+    e.on_matched(matched("A", T0, 14400, "MYS", 1, 72))          # T2: 600 m ahead of WW
+    e.on_matched(matched("A", T0 - 8000, 12800, "MYS", 1, 72))   # T1 (older): would put it 2.2 km ahead
+    e.on_matched(matched("A", T0, 12000, "MYS", 1, 72))          # same ts repeated with other data: ignored too
+    outs = e.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "ts": T0, "carriageway": "MYS",
+                         "chainage_m": 15000, "dir_actual": -1})
+    w = [v for t, _, v in outs if t == "v2x" and v["target_id"] == "A"][0]
+    assert e.latest["A"]["ts"] == T0 and w["gap_m"] == 600 and w["tte_s"] == 15.0 and w["severity"] == "CRITICAL"
+
+
+def test_stale_replay_does_not_keep_an_incident_alive():
+    e, _ = confirmed_engine()
+    e.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "ts": T0, "carriageway": "MYS",
+                  "chainage_m": 15000, "dir_actual": -1})
+    e.on_matched(matched("WW", T0 - 3000, 15050, "MYS", -1, 72))  # replayed older ping of the wrong-way car
+    assert e.open["WW"]["_last_update"] == T0
+
+
+def test_incident_ids_unique_across_restart_and_stable_for_recovery():
+    def first_incident(engine, first_ts):
+        engine.on_matched(matched("WW", first_ts + 5000, 15000, "MYS", -1, 72))
+        outs = engine.on_suspect({"vehicle_id": "WW", "state": "SUSPECTED", "ts": first_ts,
+                                  "first_against_ts": first_ts, "carriageway": "MYS", "chainage_m": 15000})
+        return outs[0][2]["incident_id"]
+    a = first_incident(ThreatEngine(ROAD, Clock()), T0)
+    b = first_incident(ThreatEngine(ROAD, Clock()), T0 + 600_000)   # after a restart, a new incident
+    assert a != b
+    rec = ThreatEngine(ROAD, Clock())                                # restart mid-incident: recovered via heartbeat
+    rec.on_matched(matched("WW", T0 + 9000, 15000, "MYS", -1, 72))
+    outs = rec.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "heartbeat": True, "ts": T0 + 9000,
+                           "first_against_ts": T0, "carriageway": "MYS", "chainage_m": 15000, "dir_actual": -1})
+    assert [v["incident_id"] for t, _, v in outs if t == "incidents"][0] == a
+
+
+def test_warning_outputs_carry_schema_version_and_sim_flag():
+    e, _ = confirmed_engine()
+    e.on_matched(dict(matched("WW", T0 + 1, 15000, "MYS", -1, 72), sim=True))   # newer than confirmed_engine()'s
+    e.on_matched(dict(matched("A", T0 + 1, 14000, "MYS", 1), sim=True))
+    outs = e.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "ts": T0, "carriageway": "MYS",
+                         "chainage_m": 15000, "dir_actual": -1, "sim": True})
+    for topic in ("v2x", "vms", "incidents"):
+        vals = [v for t, _, v in outs if t == topic]
+        assert vals and all(v["v"] == 1 and v["sim"] is True for v in vals), topic
+    real = ThreatEngine(ROAD, Clock())                                # non-simulated input is not labelled sim
+    real.on_matched(matched("WW", T0, 15000, "MYS", -1, 72))
+    real.on_matched(matched("A", T0, 14000, "MYS", 1))
+    outs = real.on_suspect({"vehicle_id": "WW", "state": "CONFIRMED", "ts": T0, "carriageway": "MYS",
+                            "chainage_m": 15000, "dir_actual": -1})
+    assert all(v["sim"] is False for t, _, v in outs if t == "v2x")
+
+
+def test_detector_forgets_idle_vehicles():
+    from cf import detector as d
+    c = Clock()
+    det = Detector(ROAD, c)
+    for i in range(300):
+        det.process(ping(f"OLD{i}", T0, 5000, 7.0, 1))
+    c.t = T0 + d.IDLE_PRUNE_MS + 1000
+    n = 0
+    while det._calls % d.PRUNE_EVERY:
+        n += 1
+        det.process(ping("LIVE", c.t + n, 5000, 7.0, 1))
+    assert set(det.v) == {"LIVE"}

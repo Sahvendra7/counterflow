@@ -171,7 +171,7 @@ Requirements: Python 3.11+, the event's Kafka SASL credential, and network acces
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 cp .env.example .env            # once; then put the SASL credential in .env (scripts/set_kafka_password.sh)
-.venv/bin/python -m pytest -q   # 33 tests, no network needed
+.venv/bin/python -m pytest -q   # 60 tests, no network needed (2 use node if installed)
 .venv/bin/python scripts/benchmark.py
 ```
 
@@ -195,7 +195,8 @@ development only and is not how the demo runs.
 | `CF_TOPIC_PREFIX` | all | default `enma_cf_` |
 | `CF_ROLE` | Condense apps | `ingest`, `detector`, `threat` (or `passthrough` for a smoke test) |
 | `portNumber` / `PORT` | cf-ingest | listening port (Condense injects `portNumber`) |
-| `CF_INGEST_TOKEN` | cf-ingest | optional shared token required in `X-CF-Token` |
+| `CF_INGEST_TOKEN` | cf-ingest, simulator, probe | shared token; cf-ingest refuses to start without it and rejects POSTs without a matching `X-CF-Token` |
+| `CF_INGEST_ALLOW_NO_TOKEN` | cf-ingest | `1` allows an unauthenticated endpoint; local development only |
 | `CF_HTTP_URL`, `CF_HTTP_HEADERS` | simulator, probe | cf-ingest URL and optional headers |
 
 ## Limitations
@@ -210,8 +211,9 @@ development only and is not how the demo runs.
   scaling out would need keying by road segment so one instance sees a whole stretch.
 - **At-most-once delivery.** `kafka-python` with auto-commit and `acks=1`. A warning can be lost on a broker
   failure; the next one follows within a second.
-- **Open ingest endpoint.** cf-ingest accepts any POST unless `CF_INGEST_TOKEN` is set. It is unset for the
-  demo.
+- **Ingest authentication is a single shared token.** The code requires it. The `cfingest` 1.0.0 that is
+  deployed predates that change and still accepts unauthenticated POSTs until it is republished with a token;
+  see [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
 - **One road.** One 25 km polyline with hand-placed gantries and one ramp.
 
 ## Declarations

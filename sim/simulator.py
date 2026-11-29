@@ -182,7 +182,10 @@ def main():
     if a.sink == "http":
         if not a.url:
             sys.exit("set --url or CF_HTTP_URL to the cf-ingest HTTPS endpoint on Condense")
-        sink = HttpSink(a.url, json.loads(os.getenv("CF_HTTP_HEADERS", "{}")), not a.no_batch)
+        headers = json.loads(os.getenv("CF_HTTP_HEADERS", "{}"))
+        if os.getenv("CF_INGEST_TOKEN"):
+            headers.setdefault("X-CF-Token", os.environ["CF_INGEST_TOKEN"])
+        sink = HttpSink(a.url, headers, not a.no_batch)
     elif a.sink == "kafka":
         sink = KafkaSink()
     else:

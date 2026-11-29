@@ -6,6 +6,20 @@ const CW_NAME = { MYS: "Mysuru-bound carriageway", BLR: "Bengaluru-bound carriag
 const COLORS = { ok: "#7fb3a0", off: "#55657e", suspect: "#ffd84d", ww: "#ff3b3b",
                  critical: "#ff6a3d", warning: "#ffb000", advisory: "#c9d3e3" };
 
+// Everything below that comes from Kafka (vehicle ids, states, reasons, messages) is untrusted: it is only ever
+// written with textContent, numbers are checked, and CSS classes come from allowlists. No innerHTML.
+const STATES = new Set(["SUSPECTED", "CONFIRMED", "RESOLVED", "DISMISSED"]);
+const SEVERITIES = new Set(["critical", "warning", "advisory"]);
+const num = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+const str = (x) => (x == null ? "" : String(x));
+const words = (x) => str(x).replace(/_/g, " ");
+function h(tag, cls, ...kids) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  for (const k of kids) if (k != null) e.appendChild(typeof k === "object" ? k : document.createTextNode(String(k)));
+  return e;
+}
+
 let road = null, map = null, mapReady = false, last = null;
 
 const BLANK_STYLE = { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#0f1826" } }] };
@@ -92,8 +106,11 @@ function render(s) {
   renderIncident(inc);
   renderTargets(inc && inc.state === "CONFIRMED" ? s.targets.filter((t) => t.incident_id === inc.incident_id) : []);
   renderVms(s.gantries, inc ? inc.carriageway : "MYS");
-  $("timeline").innerHTML = s.log.map((l) => `<li><time>${fmtT(l.t)}</time><b>${l.state.toLowerCase()}</b> `
-    + `${l.vehicle} at km ${l.chainage_m != null ? km(l.chainage_m) : "?"}${l.reason ? ` (${l.reason.replace(/_/g, " ")})` : ""}</li>`).join("");
+  $("timeline").replaceChildren(...s.log.map((l) => {
+    const ch = num(l.chainage_m);
+    return h("li", null, h("time", null, fmtT(num(l.t))), h("b", null, str(l.state).toLowerCase()),
+      ` ${str(l.vehicle)} at km ${ch != null ? km(ch) : "?"}${l.reason ? ` (${words(l.reason)})` : ""}`);
+  }));
 
   if (!mapReady) return;
   map.getSource("veh").setData({ type: "FeatureCollection", features: s.vehicles.map(([id, lat, lon, v, cw, flag]) =>
@@ -105,47 +122,65 @@ function render(s) {
 
 function renderIncident(i) {
   const el = $("incident");
-  if (!i) { el.className = "incident idle"; el.innerHTML = `<p class="calm">Monitoring the expressway. No wrong-way vehicles right now.</p>`; return; }
-  const confirmed = i.state === "CONFIRMED", resolved = i.state === "RESOLVED";
-  el.className = "incident " + i.state.toLowerCase();
-  const title = i.state === "SUSPECTED" ? "Checking a possible wrong-way vehicle"
+  if (!i) {
+    el.className = "incident idle";
+    el.replaceChildren(h("p", "calm", "Monitoring the expressway. No wrong-way vehicles right now."));
+    return;
+  }
+  const state = STATES.has(i.state) ? i.state : "SUSPECTED";
+  const confirmed = state === "CONFIRMED", resolved = state === "RESOLVED";
+  el.className = "incident " + state.toLowerCase();
+  const title = state === "SUSPECTED" ? "Checking a possible wrong-way vehicle"
     : resolved ? "Wrong-way incident resolved" : "Wrong-way vehicle confirmed";
-  const step = (label, t, done, now) => `<li class="${done ? "done" : ""} ${now ? "now red" : ""}">${label}<time>${fmtT(t)}</time></li>`;
-  el.innerHTML = `
-    <h3>${title}</h3>
-    <p class="sub">${i.ww_vehicle_id}, ${CW_NAME[i.carriageway] || "unknown carriageway"}, km ${km(i.chainage_m || 0)}, ${Math.round(i.speed_kmph || 0)} km/h</p>
-    <ol class="steps">
-      ${step("Suspected", i.t_suspected, true, false)}
-      ${step("Confirmed", i.t_confirmed, !!i.t_confirmed, confirmed)}
-      ${step(resolved ? "Resolved" : "Resolved", i.t_resolved, resolved, false)}
-    </ol>
-    <dl class="facts">
-      <div class="big"><dt>First warning sent after</dt><dd>${i.first_warning_ms != null ? (i.first_warning_ms / 1000).toFixed(1) + " s" : "–"}</dd></div>
-      <div class="big"><dt>Vehicles warned</dt><dd>${i.targets_warned_total ?? 0}</dd></div>
-      <div><dt>Closest encounter now</dt><dd>${i.min_tte_s != null ? Math.round(i.min_tte_s) + " s" : "–"}</dd></div>
-      <div><dt>Gantries showing a warning</dt><dd>${(i.gantries_now || []).length}</dd></div>
-    </dl>
-    ${resolved && i.resolve_reason ? `<p class="sub">Reason: ${i.resolve_reason.replace(/_/g, " ")}</p>` : ""}`;
+  const step = (label, t, done, now) => h("li", [done ? "done" : "", now ? "now red" : ""].join(" ").trim() || null,
+    label, h("time", null, fmtT(num(t))));
+  const fact = (cls, label, value) => h("div", cls, h("dt", null, label), h("dd", null, value));
+  const fw = num(i.first_warning_ms), tte = num(i.min_tte_s);
+  el.replaceChildren(...[
+    h("h3", null, title),
+    h("p", "sub", `${str(i.ww_vehicle_id)}, ${CW_NAME[i.carriageway] || "unknown carriageway"}, `
+      + `km ${km(num(i.chainage_m) || 0)}, ${Math.round(num(i.speed_kmph) || 0)} km/h`),
+    h("ol", "steps",
+      step("Suspected", i.t_suspected, true, false),
+      step("Confirmed", i.t_confirmed, !!i.t_confirmed, confirmed),
+      step("Resolved", i.t_resolved, resolved, false)),
+    h("dl", "facts",
+      fact("big", "First warning sent after", fw != null ? (fw / 1000).toFixed(1) + " s" : "–"),
+      fact("big", "Vehicles warned", num(i.targets_warned_total) ?? 0),
+      fact(null, "Closest encounter now", tte != null ? Math.round(tte) + " s" : "–"),
+      fact(null, "Gantries showing a warning", Array.isArray(i.gantries_now) ? i.gantries_now.length : 0)),
+    resolved && i.resolve_reason ? h("p", "sub", `Reason: ${words(i.resolve_reason)}`) : null].filter(Boolean));
 }
 
 function renderTargets(ts) {
   const ul = $("targets");
-  if (!ts.length) { ul.innerHTML = `<li class="empty">Nobody is in the path of a confirmed wrong-way vehicle.</li>`; return; }
-  ul.innerHTML = ts.map((t) => {
-    const pct = t.tte_s == null ? 5 : Math.max(5, Math.min(100, 100 * (1 - t.tte_s / 60)));
-    return `<li class="target ${t.severity}">
-      <span class="id">${t.target_id}</span>
-      <span class="tte">${t.tte_s == null ? "–" : Math.round(t.tte_s) + " s"}</span>
-      <span class="meta">${t.gap_m} m ahead, told to keep left and slow down</span>
-      <span class="bar"><i style="width:${pct}%"></i></span></li>`;
-  }).join("");
+  if (!ts.length) { ul.replaceChildren(h("li", "empty", "Nobody is in the path of a confirmed wrong-way vehicle.")); return; }
+  ul.replaceChildren(...ts.map((t) => {
+    const tte = num(t.tte_s), gap = num(t.gap_m);
+    const sev = SEVERITIES.has(str(t.severity).toLowerCase()) ? str(t.severity).toLowerCase() : "advisory";
+    const bar = h("i");
+    bar.style.width = (tte == null ? 5 : Math.max(5, Math.min(100, 100 * (1 - tte / 60)))) + "%";
+    return h("li", "target " + sev,
+      h("span", "id", str(t.target_id)),
+      h("span", "tte", tte == null ? "–" : Math.round(tte) + " s"),
+      h("span", "meta", `${gap == null ? "?" : Math.round(gap)} m ahead, told to keep left and slow down`),
+      h("span", "bar", bar));
+  }));
 }
 
 function renderVms(lit, cw) {
-  $("vms").innerHTML = road.gantries.filter((g) => g.carriageway === cw)
+  $("vms").replaceChildren(...road.gantries.filter((g) => g.carriageway === cw)
     .sort((a, b) => cw === "MYS" ? a.chainage_m - b.chainage_m : b.chainage_m - a.chainage_m)
-    .map((g) => `<div class="vms ${lit[g.id] ? "lit" : ""}"><div class="gid">Gantry at km ${km(g.chainage_m)}</div>
-      <div class="led">${lit[g.id] ? lit[g.id].message : "DRIVE SAFELY"}</div></div>`).join("");
+    .map((g) => {
+      const on = Object.prototype.hasOwnProperty.call(lit, g.id);
+      return h("div", on ? "vms lit" : "vms", h("div", "gid", `Gantry at km ${km(g.chainage_m)}`),
+        h("div", "led", on ? str(lit[g.id].message) : "DRIVE SAFELY"));
+    }));
 }
 
-init();
+// Browser: start. Node (tests/console_render.test.js): export the renderers instead.
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { renderIncident, renderTargets, renderVms, render, h, setRoad: (r) => { road = r; } };
+} else {
+  init();
+}

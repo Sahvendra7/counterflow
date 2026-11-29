@@ -22,10 +22,11 @@ def make_consumer(topics, group, offset="latest"):
                          value_deserializer=_decode, metadata_max_age_ms=15000, **config.kafka_kwargs())
 
 
-def make_producer():
+def make_producer(**overrides):
+    opts = dict(linger_ms=5, acks=1, retries=5, **config.kafka_kwargs())
+    opts.update(overrides)
     return KafkaProducer(value_serializer=lambda v: json.dumps(v, separators=(",", ":")).encode(),
-                         key_serializer=lambda k: k.encode() if k else None,
-                         linger_ms=5, acks=1, retries=5, **config.kafka_kwargs())
+                         key_serializer=lambda k: k.encode() if k else None, **opts)
 
 
 def send_all(producer, outs):

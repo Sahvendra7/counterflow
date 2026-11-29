@@ -15,6 +15,7 @@ MIN_COS = 0.5  # heading within ~60 deg of the road axis; otherwise crossing/tur
 CLEAR_DIRECTION_MS = 5000
 CLEAR_STOPPED_MS = 10000
 STALE_MS, FUTURE_MS = 30000, 5000
+IDLE_PRUNE_MS, PRUNE_EVERY = 120000, 5000   # forget vehicles silent for 2 min (state would otherwise grow forever)
 REQUIRED = ("vehicle_id", "ts", "lat", "lon", "speed_kmph", "heading_deg")
 
 
@@ -38,6 +39,7 @@ class Detector:
         self.road = road
         self.clock = clock or (lambda: time.time() * 1000)
         self.v = {}
+        self._calls = 0
 
     def _dlq(self, raw, reason):
         vid = raw.get("vehicle_id") if isinstance(raw, dict) else None
@@ -45,6 +47,11 @@ class Detector:
                  {"reason": reason, "record": raw, "t_rejected": int(self.clock())})]
 
     def process(self, raw):
+        self._calls += 1
+        if self._calls % PRUNE_EVERY == 0:
+            cutoff = self.clock() - IDLE_PRUNE_MS
+            for vid in [k for k, st in self.v.items() if st.last_ts < cutoff]:
+                del self.v[vid]   # safe: anything that old is rejected as stale before state is consulted
         if not isinstance(raw, dict) or "__invalid__" in raw:
             return self._dlq(raw, "not_json_object")
         missing = [k for k in REQUIRED if k not in raw]
@@ -98,7 +105,7 @@ class Detector:
             "v": 1, "vehicle_id": m["vehicle_id"], "state": state, "prev_state": prev, "reason": reason,
             "ts": m["ts"], "first_against_ts": st.first_ts, "t_gen_first": st.t_gen_first,
             "chainage_m": m["chainage_m"], "carriageway": m["carriageway"], "dir_actual": m["dir_actual"],
-            "speed_kmph": m["speed_kmph"], "t_emit": int(self.clock())})]
+            "speed_kmph": m["speed_kmph"], "sim": m["sim"], "t_emit": int(self.clock())})]
 
     def _window(self, st, m):
         ts = m["ts"]
